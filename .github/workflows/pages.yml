@@ -47,9 +47,12 @@ jobs:
       # without tracking them. The version is pinned so the published snapshot
       # is reproducible; a failure here must not block the docs deploy.
       - name: Setup uv
+        id: setup-uv
+        continue-on-error: true
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 
       - name: Build architecture graph
+        if: steps.setup-uv.outcome == 'success'
         continue-on-error: true
         run: |
           uv tool install --no-build 'graphifyy==0.9.86'
