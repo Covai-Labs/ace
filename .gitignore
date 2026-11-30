@@ -19,6 +19,9 @@ web-ext-artifacts/
 web/dist/
 packages/decant-core/docs/
 
+# Graphify architecture-graph snapshots (generated at build time, never committed)
+graphify-out/
+
 # Environment & local configurations
 .env
 .env*
