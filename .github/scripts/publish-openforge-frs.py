@@ -56,6 +56,26 @@ def list_paginated(path: str, token: str) -> list[dict]:
     return items
 
 
+def list_releases(package_id: int, token: str) -> list[dict]:
+    items: list[dict] = []
+    offset = 0
+    limit = 50
+    while True:
+        _, data = request_json(
+            "GET",
+            f"/api/frs_packages/{package_id}/releases?limit={limit}&offset={offset}",
+            token,
+        )
+        page = data.get("releases", []) if isinstance(data, dict) else []
+        if not isinstance(page, list) or not page:
+            break
+        items.extend(page)
+        if len(page) < limit:
+            break
+        offset += limit
+    return items
+
+
 def find_or_create_package(project_id: int, label: str, token: str) -> dict:
     for pkg in list_paginated(f"/api/projects/{project_id}/frs_packages", token):
         if pkg.get("label") == label:
@@ -84,9 +104,7 @@ def find_or_create_release(
     release_note: str,
     token: str,
 ) -> dict:
-    _, data = request_json("GET", f"/api/frs_packages/{package_id}/releases?limit=50&offset=0", token)
-    releases = data.get("releases", []) if isinstance(data, dict) else []
-    for rel in releases:
+    for rel in list_releases(package_id, token):
         if rel.get("name") == release_name:
             return rel
 
@@ -105,9 +123,7 @@ def find_or_create_release(
         assert isinstance(created, dict)
         return created
     except RuntimeError:
-        _, data = request_json("GET", f"/api/frs_packages/{package_id}/releases?limit=50&offset=0", token)
-        releases = data.get("releases", []) if isinstance(data, dict) else []
-        for rel in releases:
+        for rel in list_releases(package_id, token):
             if rel.get("name") == release_name:
                 return rel
         raise
@@ -163,6 +179,19 @@ def upload_file(release_id: int, file_path: Path, existing_names: set[str], toke
     print(f"Uploaded {file_path.name}")
 
 
+def resolve_workspace_files(argv: list[str]) -> list[Path]:
+    workspace_root = Path.cwd().resolve()
+    resolved: list[Path] = []
+    for raw in argv:
+        candidate = (workspace_root / raw).resolve()
+        if not candidate.is_relative_to(workspace_root):
+            raise ValueError(f"Refusing path outside workspace: {raw}")
+        if not candidate.is_file():
+            raise FileNotFoundError(f"Release artifact not found: {raw}")
+        resolved.append(candidate)
+    return resolved
+
+
 def main(argv: list[str]) -> int:
     token = os.environ.get("OPENFORGE_ACCESS_KEY", "").strip()
     if not token:
@@ -174,10 +203,9 @@ def main(argv: list[str]) -> int:
     release_tag = os.environ["RELEASE_TAG"]
     release_note = os.environ.get("RELEASE_NOTES", f"Automated release {release_tag} from GitHub.")
 
-    files = [Path(arg) for arg in argv if Path(arg).is_file()]
+    files = resolve_workspace_files(argv)
     if not files:
-        print("No release files found to upload.")
-        return 0
+        raise RuntimeError("No release files provided to upload.")
 
     pkg = find_or_create_package(project_id, package_name, token)
     rel = find_or_create_release(int(pkg["id"]), release_tag, release_note, token)
