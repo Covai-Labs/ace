@@ -1,0 +1,53 @@
+name: Mirror to OpenForge
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: openforge-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Mirror main and tags to OpenForge
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Push main and tags to OpenForge
+        env:
+          OPENFORGE_USERNAME: ${{ vars.OPENFORGE_USERNAME || 'covai' }}
+          OPENFORGE_ACCESS_KEY: ${{ secrets.OPENFORGE_ACCESS_KEY }}
+          OPENFORGE_GIT_URL: https://openforge.gov.in/plugins/git/ai-chat-exporter/ACE.git
+        run: |
+          if [ -z "$OPENFORGE_ACCESS_KEY" ]; then
+            echo "OPENFORGE_ACCESS_KEY is not set; skipping OpenForge mirror."
+            exit 0
+          fi
+
+          ASKPASS_SCRIPT="$RUNNER_TEMP/openforge-askpass.sh"
+          cat <<'EOF' > "$ASKPASS_SCRIPT"
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' "$OPENFORGE_USERNAME" ;;
+            *) printf '%s\n' "$OPENFORGE_ACCESS_KEY" ;;
+          esac
+          EOF
+          chmod 700 "$ASKPASS_SCRIPT"
+
+          GIT_TERMINAL_PROMPT=0 GIT_ASKPASS="$ASKPASS_SCRIPT" \
+            git push --force "$OPENFORGE_GIT_URL" \
+            refs/heads/main:refs/heads/main \
+            --tags

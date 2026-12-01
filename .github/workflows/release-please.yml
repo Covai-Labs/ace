@@ -206,3 +206,33 @@ jobs:
           CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
           CHROME_REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
           CHROME_ZIP_PATH: .output/*-chromium.zip
+
+  publish-openforge:
+    needs: [release-please, build-and-release]
+    runs-on: ubuntu-latest
+    if: needs.release-please.outputs.release_created == 'true'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: extensions
+          path: .output/
+
+      - name: Publish release artifacts to OpenForge FRS
+        env:
+          OPENFORGE_ACCESS_KEY: ${{ secrets.OPENFORGE_ACCESS_KEY }}
+          OPENFORGE_PROJECT_ID: '5781'
+          OPENFORGE_PACKAGE_NAME: 'ai-chat-exporter'
+          RELEASE_TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          python3 .github/scripts/publish-openforge-frs.py \
+            .output/ai-chat-exporter-chromium.zip \
+            .output/ai-chat-exporter-edge.zip \
+            .output/ai-chat-exporter-firefox.zip \
+            .output/SHA256SUMS.txt
