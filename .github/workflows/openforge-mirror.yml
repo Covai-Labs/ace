@@ -38,10 +38,10 @@ jobs:
             exit 0
           fi
 
-          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
             CURRENT_MAIN=$(git rev-parse refs/heads/main)
-            if [ "$CURRENT_MAIN" != "${{ github.sha }}" ]; then
-              echo "Skipping stale run for ${{ github.sha }}; origin/main is already at $CURRENT_MAIN."
+            if [ "$CURRENT_MAIN" != "$GITHUB_SHA" ]; then
+              echo "Skipping stale run for $GITHUB_SHA; origin/main is already at $CURRENT_MAIN."
               exit 0
             fi
           fi

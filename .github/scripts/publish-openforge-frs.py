@@ -158,12 +158,17 @@ def tus_upload(upload_href: str, file_path: Path, token: str) -> None:
                 break
 
 
-def upload_file(release_id: int, file_path: Path, existing_names: set[str], token: str) -> None:
-    if file_path.name in existing_names:
-        print(f"Skipping {file_path.name}: already present in OpenForge release {release_id}")
-        return
-
+def upload_file(release_id: int, file_path: Path, existing_files: dict[str, dict], token: str) -> None:
     size = file_path.stat().st_size
+    existing = existing_files.get(file_path.name)
+    if existing is not None:
+        if existing.get("file_size") == size:
+            print(f"Skipping {file_path.name}: already present in OpenForge release {release_id}")
+            return
+        if existing.get("id"):
+            print(f"Replacing incomplete/stale {file_path.name} in OpenForge release {release_id}...")
+            request_json("DELETE", f"/api/frs_files/{existing['id']}", token)
+
     print(f"Uploading {file_path.name} ({size} bytes) to OpenForge release {release_id}...")
     _, created = request_json(
         "POST",
@@ -175,7 +180,7 @@ def upload_file(release_id: int, file_path: Path, existing_names: set[str], toke
         raise RuntimeError(f"Unexpected /api/frs_files response for {file_path.name}: {created}")
 
     tus_upload(created["upload_href"], file_path, token)
-    existing_names.add(file_path.name)
+    existing_files[file_path.name] = {"name": file_path.name, "file_size": size}
     print(f"Uploaded {file_path.name}")
 
 
@@ -212,14 +217,14 @@ def main(argv: list[str]) -> int:
     release_id = int(rel["id"])
 
     _, rel_detail = request_json("GET", f"/api/frs_release/{release_id}", token)
-    existing_names = {
-        f.get("name")
+    existing_files = {
+        f["name"]: f
         for f in (rel_detail.get("files", []) if isinstance(rel_detail, dict) else [])
-        if f.get("name")
+        if isinstance(f, dict) and f.get("name")
     }
 
     for file_path in files:
-        upload_file(release_id, file_path, existing_names, token)
+        upload_file(release_id, file_path, existing_files, token)
 
     return 0
 
