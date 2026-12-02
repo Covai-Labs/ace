@@ -437,6 +437,10 @@
     "message": "打印 / 保存为 PDF",
     "description": "Print or save PDF button label"
   },
+  "exportLightMode": {
+    "message": "以浅色模式导出",
+    "description": "Light mode checkbox label for PDF export"
+  },
   "copyCode": {
     "message": "复制代码",
     "description": "Copy code button label"

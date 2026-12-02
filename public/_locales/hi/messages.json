@@ -437,6 +437,10 @@
     "message": "प्रिंट / PDF सहेजें",
     "description": "Print or save PDF button label"
   },
+  "exportLightMode": {
+    "message": "लाइट मोड में निर्यात करें",
+    "description": "Light mode checkbox label for PDF export"
+  },
   "copyCode": {
     "message": "कोड कॉपी करें",
     "description": "Copy code button label"

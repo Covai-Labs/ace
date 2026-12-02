@@ -82,6 +82,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const previewBtn = document.getElementById('preview-btn');
   const formatSelect = document.getElementById('format-select');
   const includeImagesCheckbox = document.getElementById('include-images-checkbox');
+  const exportLightModeRow = document.getElementById('export-light-mode-row');
+  const exportSecondaryRow = exportLightModeRow?.closest('.secondary-row');
+  const exportLightModeCheckbox = document.getElementById('export-light-mode-checkbox');
   const filenameInput = document.getElementById('filename-input');
   const continueTargetSelect = document.getElementById('continue-target-select');
   const unsupportedBanner = document.getElementById('unsupported-warning-banner');
@@ -319,6 +322,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     'includeTimestamps',
     'includeToc',
     'pageBreakPerPrompt',
+    'exportLightMode',
     'splitLongPng',
     'messageNumbering',
     'filenameTemplate',
@@ -364,6 +368,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     includeImagesCheckbox.addEventListener('change', updateOptionsSummary);
   }
   updateOptionsSummary();
+
+  if (exportLightModeCheckbox) {
+    exportLightModeCheckbox.checked = storedSettings.exportLightMode === true;
+    exportLightModeCheckbox.addEventListener('change', () => {
+      storedSettings.exportLightMode = exportLightModeCheckbox.checked;
+      if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
+        chrome.storage.sync.set({ exportLightMode: exportLightModeCheckbox.checked });
+      }
+    });
+  }
 
   const popupNumberingSelect = document.getElementById('popup-numbering-select');
   if (popupNumberingSelect) {
@@ -411,6 +425,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         if (changes.pageBreakPerPrompt) {
           storedSettings.pageBreakPerPrompt = changes.pageBreakPerPrompt.newValue === true;
+        }
+        if (changes.exportLightMode) {
+          storedSettings.exportLightMode = changes.exportLightMode.newValue === true;
+          if (exportLightModeCheckbox) {
+            exportLightModeCheckbox.checked = storedSettings.exportLightMode;
+          }
         }
         if (changes.splitLongPng) {
           storedSettings.splitLongPng = changes.splitLongPng.newValue !== false;
@@ -753,6 +773,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     } else {
       setBtnLabel(exportBtn, isCurrentArticle ? 'Export' : t('exportChat') || 'Export');
     }
+    if (exportLightModeRow) {
+      exportLightModeRow.classList.toggle('hidden', format !== 'pdf');
+    }
+    if (exportSecondaryRow) {
+      exportSecondaryRow.classList.toggle('pdf-light-row', format === 'pdf');
+    }
     setBtnLabel(copyBtn, isCurrentArticle ? 'Copy' : t('copyChat') || 'Copy');
     if (pngWarningBanner) {
       pngWarningBanner.classList.toggle('hidden', format !== 'png');
@@ -817,6 +843,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             previewFilename: customFilename || null,
             previewFormat: format,
             previewTheme: storedSettings.theme || 'system',
+            previewExportLightMode: exportLightModeCheckbox
+              ? exportLightModeCheckbox.checked
+              : storedSettings.exportLightMode === true,
             autoPrint: format === 'pdf',
             autoDownloadPng: format === 'png',
             highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,
@@ -958,6 +987,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           previewFilename: customFilename || null,
           previewFormat: format,
           previewTheme: storedSettings.theme || 'system',
+          previewExportLightMode: exportLightModeCheckbox
+            ? exportLightModeCheckbox.checked
+            : storedSettings.exportLightMode === true,
           autoPrint: false,
           autoDownloadPng: false,
           highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,

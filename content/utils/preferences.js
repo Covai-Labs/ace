@@ -7,6 +7,7 @@ export const DEFAULT_INCLUDE_ATTACHMENTS = true;
 export const DEFAULT_INCLUDE_TIMESTAMPS = false;
 export const DEFAULT_INCLUDE_TOC = false;
 export const DEFAULT_PAGE_BREAK_PER_PROMPT = false;
+export const DEFAULT_EXPORT_LIGHT_MODE = false;
 export const DEFAULT_SPLIT_LONG_PNG = true;
 export const DEFAULT_MESSAGE_NUMBERING = 'off';
 export const DEFAULT_THEME = 'system';
@@ -49,6 +50,7 @@ export async function getExportOptions(overrides = {}) {
   let includeTimestamps = DEFAULT_INCLUDE_TIMESTAMPS;
   let includeToc = DEFAULT_INCLUDE_TOC;
   let pageBreakPerPrompt = DEFAULT_PAGE_BREAK_PER_PROMPT;
+  let exportLightMode = DEFAULT_EXPORT_LIGHT_MODE;
   let splitLongPng = DEFAULT_SPLIT_LONG_PNG;
   let messageNumbering = DEFAULT_MESSAGE_NUMBERING;
 
@@ -63,6 +65,7 @@ export async function getExportOptions(overrides = {}) {
         'includeTimestamps',
         'includeToc',
         'pageBreakPerPrompt',
+        'exportLightMode',
         'splitLongPng',
         'messageNumbering',
       ]);
@@ -89,6 +92,9 @@ export async function getExportOptions(overrides = {}) {
         if (syncData.pageBreakPerPrompt !== undefined) {
           pageBreakPerPrompt = syncData.pageBreakPerPrompt === true;
         }
+        if (syncData.exportLightMode !== undefined) {
+          exportLightMode = syncData.exportLightMode === true;
+        }
         if (syncData.splitLongPng !== undefined) {
           splitLongPng = syncData.splitLongPng !== false;
         }
@@ -114,6 +120,7 @@ export async function getExportOptions(overrides = {}) {
     includeTimestamps,
     includeToc,
     pageBreakPerPrompt,
+    exportLightMode,
     splitLongPng,
     messageNumbering,
     ...cleanOverrides,
@@ -156,6 +163,10 @@ export function applyExportOptionChanges(currentOptions, changes) {
   }
   if (changes.pageBreakPerPrompt) {
     currentOptions.pageBreakPerPrompt = changes.pageBreakPerPrompt.newValue === true;
+    changed = true;
+  }
+  if (changes.exportLightMode) {
+    currentOptions.exportLightMode = changes.exportLightMode.newValue === true;
     changed = true;
   }
   if (changes.includeTimestamps) {

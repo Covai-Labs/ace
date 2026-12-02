@@ -82,6 +82,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const pngWarningBanner = document.getElementById('png-warning-banner');
   const pngQualityCheckbox = document.getElementById('png-quality-checkbox');
   const pngSplitCheckbox = document.getElementById('png-split-checkbox');
+  const exportLightModeRow = document.getElementById('export-light-mode-row');
+  const exportLightModeCheckbox = document.getElementById('export-light-mode-checkbox');
   const includeImagesCheckbox = document.getElementById('include-images-checkbox');
   const includeAttachmentsCheckbox = document.getElementById('include-attachments-checkbox');
   const includeThinkingCheckbox = document.getElementById('include-thinking-checkbox');
@@ -212,6 +214,34 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (includeTimestampsCheckbox) {
     includeTimestampsCheckbox.checked = exportOptions.includeTimestamps === true;
   }
+  if (exportLightModeCheckbox) {
+    exportLightModeCheckbox.checked = exportOptions.exportLightMode === true;
+  }
+
+  const isExportLightModeEnabled = () =>
+    Boolean(
+      exportLightModeCheckbox ? exportLightModeCheckbox.checked : exportOptions.exportLightMode,
+    );
+
+  const applyExportLightMode = (doc) => {
+    if (!doc || !doc.documentElement) return;
+    if (isExportLightModeEnabled()) {
+      doc.documentElement.setAttribute('data-export-light-mode', '');
+    } else {
+      doc.documentElement.removeAttribute('data-export-light-mode');
+    }
+  };
+
+  const syncExportLightModeToIframe = () => {
+    try {
+      const doc =
+        previewRendered?.contentDocument ||
+        (previewRendered?.contentWindow && previewRendered.contentWindow.document);
+      applyExportLightMode(doc);
+    } catch {
+      // Ignore iframe DOM access error
+    }
+  };
 
   const syncThemeToIframe = (theme) => {
     try {
@@ -235,6 +265,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         doc.documentElement.setAttribute('data-theme', isDark ? 'modern-dark' : 'modern-light');
         if (themeDropdown) themeDropdown.value = isDark ? 'modern-dark' : 'modern-light';
       }
+      applyExportLightMode(doc);
     } catch {
       // Ignore iframe DOM access error
     }
@@ -269,6 +300,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (changes.pageBreakPerPrompt) {
           const pbEl = document.getElementById('page-break-prompt-checkbox');
           if (pbEl) pbEl.checked = exportOptions.pageBreakPerPrompt === true;
+        }
+        if (changes.exportLightMode && exportLightModeCheckbox) {
+          exportLightModeCheckbox.checked = exportOptions.exportLightMode === true;
         }
         invalidatePngCache();
         recalculateContent();
@@ -654,6 +688,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       ...exportOptions,
       theme: currentSyncTheme,
       includeToc: shouldIncludeToc,
+      exportLightMode: Boolean(exportLightModeCheckbox && exportLightModeCheckbox.checked),
     });
     markdownContent = markdownFormatter.format(activeConv, {
       ...exportOptions,
@@ -757,6 +792,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       recalculateContent();
     });
   }
+  if (exportLightModeCheckbox) {
+    exportLightModeCheckbox.addEventListener('change', () => {
+      exportOptions.exportLightMode = exportLightModeCheckbox.checked;
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+        chrome.storage.sync.set({ exportLightMode: exportLightModeCheckbox.checked });
+      }
+      recalculateContent();
+      syncExportLightModeToIframe();
+    });
+  }
 
   const printIframe = () => {
     if (!previewRendered) return;
@@ -775,6 +820,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
             doc.documentElement.setAttribute('data-theme', isDark ? 'modern-dark' : 'modern-light');
           }
+          applyExportLightMode(doc);
           let printStyle = doc.getElementById('print-custom-style');
           if (!printStyle) {
             printStyle = doc.createElement('style');
@@ -934,6 +980,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         printHint.classList.toggle('hidden', tabName !== 'pdf');
       }
     }
+    if (exportLightModeRow) {
+      exportLightModeRow.classList.toggle('hidden', tabName !== 'pdf');
+    }
 
     // Contextual copy button: hide on png, pdf, and doc; show on text code/markup formats
     if (copyBtn) {
@@ -1044,6 +1093,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       'previewFilename',
       'previewFormat',
       'previewTheme',
+      'previewExportLightMode',
       'autoPrint',
       'autoDownloadPng',
       'highQualityPng',
@@ -1068,6 +1118,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     initialFormat = data.previewFormat || 'markdown';
     const autoPrint = data.autoPrint || false;
     const autoDownloadPng = data.autoDownloadPng || false;
+
+    if (data.previewExportLightMode !== undefined) {
+      exportOptions.exportLightMode = data.previewExportLightMode === true;
+      if (exportLightModeCheckbox) {
+        exportLightModeCheckbox.checked = exportOptions.exportLightMode;
+      }
+    }
 
     if (conversation && Array.isArray(conversation.messages)) {
       selectedIndices = new Set(conversation.messages.map((_, i) => i));
@@ -1231,6 +1288,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         ...exportOptions,
         theme: currentSyncTheme,
         includeToc: initialIncludeToc,
+        exportLightMode: Boolean(exportLightModeCheckbox && exportLightModeCheckbox.checked),
       });
       markdownContent = markdownFormatter.format(initialConv, {
         ...exportOptions,

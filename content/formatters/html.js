@@ -1014,8 +1014,186 @@ ${prismJs}
         print-color-adjust: exact !important;
       }
     }
+
+    /* Optional light palette for the PDF workflow. The preview only adds
+       data-export-light-mode to its live iframe, so downloaded HTML keeps
+       whatever theme the user picked. Applying it on screen and in print keeps
+       the preview and the resulting PDF visually identical. */
+    :root[data-export-light-mode] {
+      --bg-app: #ffffff;
+      --bg-card: #ffffff;
+      --bg-bubble-user: #e2e8f0;
+      --bg-bubble-ai: #ffffff;
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --accent: #4f46e5;
+      --accent-light: #e0e7ff;
+      --border: #cbd5e1;
+      --code-bg: #f1f5f9;
+      --code-text: #1f2328;
+      --code-header-bg: #e2e8f0;
+      --scrollbar-thumb: #cbd5e1;
+    }
+
+    :root[data-export-light-mode],
+    :root[data-export-light-mode] body {
+      background-color: #ffffff !important;
+      color: var(--text-primary) !important;
+    }
+
+    :root[data-export-light-mode] .message-card,
+    :root[data-export-light-mode] .article-card {
+      background-color: var(--bg-card);
+      color: var(--text-primary);
+      border-color: var(--border);
+    }
+
+    /* Keep the subtle chat bubble shading instead of a flat white surface */
+    :root[data-export-light-mode] .message-card.role-user {
+      background-color: var(--bg-bubble-user) !important;
+      color: var(--text-primary) !important;
+    }
+
+    :root[data-export-light-mode] .message-card.role-assistant {
+      background-color: var(--bg-bubble-ai) !important;
+      color: var(--text-primary) !important;
+    }
+
+    :root[data-export-light-mode] .thinking-block {
+      background-color: #eef2ff !important;
+      border-color: #c7d2fe !important;
+    }
+
+    :root[data-export-light-mode] .thinking-summary {
+      color: var(--accent) !important;
+    }
+
+    :root[data-export-light-mode] .thinking-content {
+      color: var(--text-secondary) !important;
+      border-top-color: #c7d2fe !important;
+    }
+
+    :root[data-export-light-mode] .code-card {
+      background-color: var(--code-bg) !important;
+      color: var(--code-text) !important;
+      border-color: var(--border) !important;
+    }
+
+    :root[data-export-light-mode] .code-card-header {
+      background-color: var(--code-header-bg) !important;
+      color: var(--text-secondary) !important;
+      border-bottom-color: var(--border) !important;
+    }
+
+    /* prism-tomorrow paints <code class="language-*"> itself dark, which sits
+       above the card background. Neutralize it so the light card shows through. */
+    :root[data-export-light-mode] pre,
+    :root[data-export-light-mode] pre[class*='language-'],
+    :root[data-export-light-mode] pre code,
+    :root[data-export-light-mode] code[class*='language-'],
+    :root[data-export-light-mode] pre code[class*='language-'] {
+      background-color: transparent !important;
+      color: var(--code-text) !important;
+      text-shadow: none !important;
+    }
+
+    :root[data-export-light-mode] .copy-code-btn {
+      color: var(--text-secondary) !important;
+      border-color: var(--border) !important;
+    }
+
+    :root[data-export-light-mode] .copy-code-btn:hover {
+      background-color: #e2e8f0 !important;
+      color: var(--text-primary) !important;
+    }
+
+    :root[data-export-light-mode] :not(pre) > code {
+      background-color: var(--bg-bubble-user) !important;
+      color: var(--code-text) !important;
+    }
+
+    :root[data-export-light-mode] th {
+      background-color: var(--bg-bubble-user) !important;
+      color: var(--text-primary) !important;
+    }
+
+    :root[data-export-light-mode] mark {
+      background-color: #fef08a;
+      color: var(--text-primary);
+    }
+
+    @media print {
+      :root[data-export-light-mode],
+      :root[data-export-light-mode] * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+    }
   </style>
   ${katexHeaders}
+  <style id="export-light-mode-print-style">
+    /* Light-mode Prism tokens. Declared after the bundled Prism stylesheet so
+       these high-contrast colors win whenever data-export-light-mode is set. */
+    :root[data-export-light-mode] .token.comment,
+    :root[data-export-light-mode] .token.prolog,
+    :root[data-export-light-mode] .token.doctype,
+    :root[data-export-light-mode] .token.cdata {
+      color: #6b7280;
+      font-style: italic;
+    }
+
+    :root[data-export-light-mode] .token.punctuation {
+      color: #57606a;
+    }
+
+    :root[data-export-light-mode] .token.property,
+    :root[data-export-light-mode] .token.tag,
+    :root[data-export-light-mode] .token.boolean,
+    :root[data-export-light-mode] .token.number,
+    :root[data-export-light-mode] .token.constant,
+    :root[data-export-light-mode] .token.symbol,
+    :root[data-export-light-mode] .token.deleted {
+      color: #b91c1c;
+    }
+
+    :root[data-export-light-mode] .token.selector,
+    :root[data-export-light-mode] .token.attr-name,
+    :root[data-export-light-mode] .token.string,
+    :root[data-export-light-mode] .token.char,
+    :root[data-export-light-mode] .token.builtin,
+    :root[data-export-light-mode] .token.inserted {
+      color: #0f766e;
+    }
+
+    :root[data-export-light-mode] .token.operator,
+    :root[data-export-light-mode] .token.entity,
+    :root[data-export-light-mode] .token.url,
+    :root[data-export-light-mode] .token.variable {
+      color: #1d4ed8;
+    }
+
+    :root[data-export-light-mode] .token.atrule,
+    :root[data-export-light-mode] .token.attr-value,
+    :root[data-export-light-mode] .token.keyword {
+      color: #7c3aed;
+      font-weight: 600;
+    }
+
+    :root[data-export-light-mode] .token.function,
+    :root[data-export-light-mode] .token.class-name {
+      color: #b45309;
+    }
+
+    :root[data-export-light-mode] .token.regex,
+    :root[data-export-light-mode] .token.important {
+      color: #c2410c;
+    }
+
+    :root[data-export-light-mode] .token.bold,
+    :root[data-export-light-mode] .token.italic {
+      color: var(--text-primary);
+    }
+  </style>
 </head>
 <body>
   <div class="container">
