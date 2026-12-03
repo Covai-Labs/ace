@@ -61,6 +61,9 @@ test('preview page exposes the PDF light-mode toggle under the format selector',
   assert.match(previewJs, /previewExportLightMode/);
   assert.match(previewJs, /syncExportLightModeToIframe/);
   assert.match(previewJs, /applyExportLightMode\(doc\)/);
+  assert.match(previewJs, /currentActiveTab === 'pdf'/);
+  assert.match(previewJs, /syncExportLightModeToIframe\(\)/);
+  assert.match(previewJs, /chrome\.storage\.local\.remove\('previewExportLightMode'\)/);
 });
 
 test('preview page and script handle real PNG rendering and Word .doc MIME type with UTF-8 BOM', () => {

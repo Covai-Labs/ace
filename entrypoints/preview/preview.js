@@ -218,6 +218,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     exportLightModeCheckbox.checked = exportOptions.exportLightMode === true;
   }
 
+  let currentActiveTab = 'html-render';
+
   const isExportLightModeEnabled = () =>
     Boolean(
       exportLightModeCheckbox ? exportLightModeCheckbox.checked : exportOptions.exportLightMode,
@@ -225,7 +227,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const applyExportLightMode = (doc) => {
     if (!doc || !doc.documentElement) return;
-    if (isExportLightModeEnabled()) {
+    // Light mode is a PDF-only workflow: PNG and HTML Live keep the normal theme.
+    if (currentActiveTab === 'pdf' && isExportLightModeEnabled()) {
       doc.documentElement.setAttribute('data-export-light-mode', '');
     } else {
       doc.documentElement.removeAttribute('data-export-light-mode');
@@ -303,6 +306,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         if (changes.exportLightMode && exportLightModeCheckbox) {
           exportLightModeCheckbox.checked = exportOptions.exportLightMode === true;
+          syncExportLightModeToIframe();
         }
         invalidatePngCache();
         recalculateContent();
@@ -569,7 +573,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   let selectedIndices = new Set();
   let lastCheckedIndex = null;
-  let currentActiveTab = 'html-render';
 
   const updateTurnBadge = () => {
     if (turnCountBadge) {
@@ -946,6 +949,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const switchTab = (tabName) => {
     currentActiveTab = tabName;
+    syncExportLightModeToIframe();
     syncUrlFormat(tabName);
     if (formatTabsContainer && formatTabsContainer.tagName === 'SELECT') {
       formatTabsContainer.value = tabName;
@@ -1120,9 +1124,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     const autoDownloadPng = data.autoDownloadPng || false;
 
     if (data.previewExportLightMode !== undefined) {
-      exportOptions.exportLightMode = data.previewExportLightMode === true;
-      if (exportLightModeCheckbox) {
-        exportLightModeCheckbox.checked = exportOptions.exportLightMode;
+      // Honor the launch hint only for PDF previews; other formats follow the synced preference.
+      if (initialFormat === 'pdf') {
+        exportOptions.exportLightMode = data.previewExportLightMode === true;
+        if (exportLightModeCheckbox) {
+          exportLightModeCheckbox.checked = exportOptions.exportLightMode;
+        }
+      }
+      // Consume the launch hint so later previews (e.g. from background commands)
+      // never pick up a value left over from a previous export.
+      try {
+        await chrome.storage.local.remove('previewExportLightMode');
+      } catch {
+        // Ignore cleanup errors
       }
     }
 

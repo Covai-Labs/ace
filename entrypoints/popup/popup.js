@@ -843,9 +843,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             previewFilename: customFilename || null,
             previewFormat: format,
             previewTheme: storedSettings.theme || 'system',
-            previewExportLightMode: exportLightModeCheckbox
-              ? exportLightModeCheckbox.checked
-              : storedSettings.exportLightMode === true,
+            previewExportLightMode:
+              format === 'pdf'
+                ? exportLightModeCheckbox
+                  ? exportLightModeCheckbox.checked
+                  : storedSettings.exportLightMode === true
+                : false,
             autoPrint: format === 'pdf',
             autoDownloadPng: format === 'png',
             highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,
@@ -987,9 +990,12 @@ document.addEventListener('DOMContentLoaded', async () => {
           previewFilename: customFilename || null,
           previewFormat: format,
           previewTheme: storedSettings.theme || 'system',
-          previewExportLightMode: exportLightModeCheckbox
-            ? exportLightModeCheckbox.checked
-            : storedSettings.exportLightMode === true,
+          previewExportLightMode:
+            format === 'pdf'
+              ? exportLightModeCheckbox
+                ? exportLightModeCheckbox.checked
+                : storedSettings.exportLightMode === true
+              : false,
           autoPrint: false,
           autoDownloadPng: false,
           highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,

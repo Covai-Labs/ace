@@ -66,6 +66,7 @@ test('popup includes a PDF light-mode toggle next to the print/save button', () 
   assert.match(popupJs, /exportLightModeRow\.classList\.toggle\('hidden', format !== 'pdf'\)/);
   assert.match(popupJs, /exportLightModeCheckbox\.addEventListener\('change'/);
   assert.match(popupJs, /previewExportLightMode/);
+  assert.match(popupJs, /previewExportLightMode:\s*format === 'pdf'/);
   assert.match(popupJs, /chrome\.storage\.sync\.set\(\{ exportLightMode:/);
 });
 
