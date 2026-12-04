@@ -16,6 +16,12 @@ function applyTheme(theme) {
   }
 }
 
+function normalizeExportThemeOption(value) {
+  if (!value || value === 'light') return 'modern-light';
+  if (value === 'dark') return 'modern-dark';
+  return value;
+}
+
 async function updatePermissionUi(permName, statusEl, toggleBtn) {
   if (!statusEl || !toggleBtn) return;
   const isGranted = await hasPermission(permName);
@@ -54,6 +60,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   applyI18n();
 
   const themeSelect = document.getElementById('theme-select');
+  const exportThemeSelect = document.getElementById('export-theme-select');
   const languageSelect = document.getElementById('language-select');
   const defaultFormatSelect = document.getElementById('default-format-select');
   const defaultIncludeImages = document.getElementById('default-include-images');
@@ -105,6 +112,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const stored = await chrome.storage.sync.get([
     'theme',
+    'exportTheme',
     'uiLanguage',
     'defaultFormat',
     'includeImages',
@@ -140,6 +148,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     themeSelect.value = matchedVal;
   }
   applyTheme(activeTheme);
+
+  if (exportThemeSelect) {
+    exportThemeSelect.value = normalizeExportThemeOption(stored.exportTheme);
+  }
 
   const activeLanguage = stored.uiLanguage || 'auto';
   if (languageSelect) languageSelect.value = activeLanguage;
@@ -177,6 +189,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       const selectedTheme = themeSelect.value;
       chrome.storage.sync.set({ theme: selectedTheme });
       applyTheme(selectedTheme);
+      showToast();
+    });
+  }
+
+  if (exportThemeSelect) {
+    exportThemeSelect.addEventListener('change', () => {
+      chrome.storage.sync.set({ exportTheme: exportThemeSelect.value });
       showToast();
     });
   }
@@ -545,6 +564,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             newTheme === 'modern-dark' ? 'dark' : newTheme === 'modern-light' ? 'light' : newTheme;
           if (themeSelect) themeSelect.value = matchedVal;
           applyTheme(newTheme);
+        }
+        if (changes.exportTheme && exportThemeSelect) {
+          exportThemeSelect.value = normalizeExportThemeOption(changes.exportTheme.newValue);
         }
         if (changes.uiLanguage) {
           const newLang = changes.uiLanguage.newValue || 'auto';

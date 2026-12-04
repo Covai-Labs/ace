@@ -51,19 +51,18 @@ test('preview script handles PDF format and autoPrint', () => {
   assert.match(previewJs, /filenameInput\.addEventListener\('input'/);
 });
 
-test('preview page exposes the PDF light-mode toggle under the format selector', () => {
-  assert.match(previewHtml, /id="export-light-mode-row"/);
-  assert.match(previewHtml, /id="export-light-mode-checkbox"/);
-  assert.match(previewHtml, /data-i18n="exportLightMode"/);
-  assert.match(previewJs, /exportLightModeCheckbox\.addEventListener\('change'/);
-  assert.match(previewJs, /exportOptions\.exportLightMode\s*=/);
-  assert.match(previewJs, /data-export-light-mode/);
-  assert.match(previewJs, /previewExportLightMode/);
-  assert.match(previewJs, /syncExportLightModeToIframe/);
-  assert.match(previewJs, /applyExportLightMode\(doc\)/);
-  assert.match(previewJs, /currentActiveTab === 'pdf'/);
-  assert.match(previewJs, /syncExportLightModeToIframe\(\)/);
-  assert.match(previewJs, /chrome\.storage\.local\.remove\('previewExportLightMode'\)/);
+test('preview page exposes a separate export-theme dropdown', () => {
+  assert.match(previewHtml, /id="preview-theme-select"/);
+  assert.match(previewHtml, /value="same"/);
+  assert.match(previewHtml, /data-i18n="exportThemeSame"/);
+  assert.match(previewJs, /exportOptions\.exportTheme\s*=/);
+  assert.match(previewJs, /chrome\.storage\.sync\.set\(\{ exportTheme: selected \}\)/);
+  assert.match(previewJs, /resolveExportTheme/);
+  assert.match(previewJs, /currentExportTheme/);
+  assert.doesNotMatch(previewHtml, /export-light-mode/);
+  assert.doesNotMatch(previewJs, /exportLightMode/);
+  assert.doesNotMatch(previewJs, /data-export-light-mode/);
+  assert.doesNotMatch(previewJs, /previewExportLightMode/);
 });
 
 test('preview page and script handle real PNG rendering and Word .doc MIME type with UTF-8 BOM', () => {

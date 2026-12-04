@@ -211,6 +211,18 @@
     "message": "நீட்டிப்பு பாப்அப், விருப்பங்கள் மற்றும் மாதிரிக்காட்சி சாளரத்திற்கான வண்ண தீமைக் கட்டுப்படுத்துகிறது.",
     "description": "Help text for theme setting"
   },
+  "exportThemeLabel": {
+    "message": "ஏற்றுமதி தீம்",
+    "description": "Label for export theme dropdown"
+  },
+  "exportThemeHelp": {
+    "message": "ஏற்றுமதி செய்யப்பட்ட HTML, PDF மற்றும் PNG கோப்புகளுக்கான வண்ணத் தீம்.",
+    "description": "Help text for export theme setting"
+  },
+  "exportThemeSame": {
+    "message": "நீட்டிப்பின் தீம் போல",
+    "description": "Export theme option following the UI theme"
+  },
   "languageSectionTitle": {
     "message": "மொழி (Language)",
     "description": "Title for language section"
@@ -436,10 +448,6 @@
   "printSavePdf": {
     "message": "அச்சிடு / PDF சேமி",
     "description": "Print or save PDF button label"
-  },
-  "exportLightMode": {
-    "message": "ஒளி பயன்முறையில் ஏற்றுமதி",
-    "description": "Light mode checkbox label for PDF export"
   },
   "copyCode": {
     "message": "குறியீட்டை நகலெடு",

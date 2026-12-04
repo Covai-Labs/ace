@@ -211,6 +211,18 @@
     "message": "Controls color theme for extension popup, options, and preview window.",
     "description": "Help text for theme setting"
   },
+  "exportThemeLabel": {
+    "message": "Export Theme",
+    "description": "Label for export theme dropdown"
+  },
+  "exportThemeHelp": {
+    "message": "Controls the color theme for exported HTML, PDF, and PNG files.",
+    "description": "Help text for export theme setting"
+  },
+  "exportThemeSame": {
+    "message": "Same as extension theme",
+    "description": "Export theme option following the UI theme"
+  },
   "languageSectionTitle": {
     "message": "Language",
     "description": "Title for language section"
@@ -444,10 +456,6 @@
   "printSavePdf": {
     "message": "Print / Save PDF",
     "description": "Print or save PDF button label"
-  },
-  "exportLightMode": {
-    "message": "Export Light Mode",
-    "description": "Light mode checkbox label for PDF export"
   },
   "copyCode": {
     "message": "Copy Code",

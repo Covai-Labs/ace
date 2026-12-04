@@ -252,3 +252,15 @@ test('options default-format-select includes all popup export formats including 
     assert.match(selectMatch[1], new RegExp(`<option value="${fmt}">`));
   }
 });
+
+test('options page exposes a separate export theme selector', () => {
+  const html = fs.readFileSync('entrypoints/options/index.html', 'utf8');
+  const js = fs.readFileSync('entrypoints/options/options.js', 'utf8');
+
+  assert.match(html, /id="export-theme-select"/);
+  assert.match(html, /<option value="same" data-i18n="exportThemeSame">/);
+  assert.match(html, /<option value="modern-light">/);
+  assert.match(js, /getElementById\('export-theme-select'\)/);
+  assert.match(js, /chrome\.storage\.sync\.set\(\{ exportTheme: exportThemeSelect\.value \}\)/);
+  assert.match(js, /changes\.exportTheme/);
+});

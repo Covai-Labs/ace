@@ -58,24 +58,11 @@ test('popup places open in tab as primary button and export chat as secondary', 
   );
 });
 
-test('popup includes a PDF light-mode toggle next to the print/save button', () => {
-  assert.match(popupHtml, /id="export-light-mode-row"/);
-  assert.match(popupHtml, /id="export-light-mode-checkbox"/);
-  assert.match(popupHtml, /data-i18n="exportLightMode"/);
-  assert.match(popupHtml, /for="export-light-mode-checkbox"/);
-  assert.match(popupJs, /exportLightModeRow\.classList\.toggle\('hidden', format !== 'pdf'\)/);
-  assert.match(popupJs, /exportLightModeCheckbox\.addEventListener\('change'/);
-  assert.match(popupJs, /previewExportLightMode/);
-  assert.match(popupJs, /previewExportLightMode:\s*format === 'pdf'/);
-  assert.match(popupJs, /chrome\.storage\.sync\.set\(\{ exportLightMode:/);
-});
-
-test('popup light-mode label spans the full row without overflowing its border', () => {
+test('popup no longer renders the retired PDF light-mode toggle', () => {
+  assert.doesNotMatch(popupHtml, /export-light-mode/);
+  assert.doesNotMatch(popupJs, /exportLightMode/);
+  assert.doesNotMatch(popupJs, /previewExportLightMode/);
+  assert.doesNotMatch(popupJs, /theme:\s*storedSettings\.theme/);
   const popupCss = fs.readFileSync('entrypoints/popup/popup.css', 'utf8');
-  const labelRule = popupCss.match(/\.export-light-mode-label\s*\{([^}]*)\}/);
-
-  assert.ok(labelRule, '.export-light-mode-label rule should exist');
-  assert.match(labelRule[1], /grid-column:\s*1\s*\/\s*-1/);
-  assert.match(labelRule[1], /box-sizing:\s*border-box/);
-  assert.match(labelRule[1], /width:\s*100%/);
+  assert.doesNotMatch(popupCss, /\.export-light-mode-label/);
 });

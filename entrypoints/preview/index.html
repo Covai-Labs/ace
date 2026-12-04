@@ -51,15 +51,6 @@
                   <option value="pdf">PDF (.pdf)</option>
                 </select>
               </div>
-
-              <label
-                id="export-light-mode-row"
-                class="checkbox-label export-light-mode-label hidden"
-                for="export-light-mode-checkbox"
-              >
-                <input type="checkbox" id="export-light-mode-checkbox" />
-                <span data-i18n="exportLightMode">Export Light Mode</span>
-              </label>
             </div>
 
             <div class="options-menu-group">
@@ -85,10 +76,12 @@
                   <select
                     id="preview-theme-select"
                     class="transfer-select"
-                    title="Switch Theme"
-                    aria-label="Switch Theme"
+                    title="Export theme"
+                    aria-label="Export theme"
                   >
-                    <option value="system">🎨 System Theme</option>
+                    <option value="same" data-i18n="exportThemeSame">
+                      Same as extension theme
+                    </option>
                     <option value="modern-light">☀️ Modern Light</option>
                     <option value="modern-dark">🌙 Modern Dark</option>
                     <option value="github-light">🐙 GitHub Light</option>

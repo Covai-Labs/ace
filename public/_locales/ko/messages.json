@@ -211,6 +211,18 @@
     "message": "팝업, 옵션 및 미리보기 창의 색상 테마를 제어합니다.",
     "description": "Help text for theme setting"
   },
+  "exportThemeLabel": {
+    "message": "내보내기 테마",
+    "description": "Label for export theme dropdown"
+  },
+  "exportThemeHelp": {
+    "message": "내보낸 HTML, PDF, PNG 파일의 색상 테마를 설정합니다.",
+    "description": "Help text for export theme setting"
+  },
+  "exportThemeSame": {
+    "message": "확장 프로그램 테마와 동일",
+    "description": "Export theme option following the UI theme"
+  },
   "languageSectionTitle": {
     "message": "언어",
     "description": "Title for language section"
@@ -436,10 +448,6 @@
   "printSavePdf": {
     "message": "인쇄 / PDF로 저장",
     "description": "Print or save PDF button label"
-  },
-  "exportLightMode": {
-    "message": "라이트 모드로 내보내기",
-    "description": "Light mode checkbox label for PDF export"
   },
   "copyCode": {
     "message": "코드 복사",

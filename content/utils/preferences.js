@@ -7,10 +7,45 @@ export const DEFAULT_INCLUDE_ATTACHMENTS = true;
 export const DEFAULT_INCLUDE_TIMESTAMPS = false;
 export const DEFAULT_INCLUDE_TOC = false;
 export const DEFAULT_PAGE_BREAK_PER_PROMPT = false;
-export const DEFAULT_EXPORT_LIGHT_MODE = false;
 export const DEFAULT_SPLIT_LONG_PNG = true;
 export const DEFAULT_MESSAGE_NUMBERING = 'off';
 export const DEFAULT_THEME = 'system';
+export const DEFAULT_EXPORT_THEME = 'modern-light';
+
+function systemPrefersDark() {
+  try {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-color-scheme: dark)').matches
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeThemeKey(theme) {
+  if (theme === 'light') return 'modern-light';
+  if (theme === 'dark') return 'modern-dark';
+  return theme;
+}
+
+/**
+ * Resolves the export theme to a concrete theme key. `same` follows the UI
+ * theme, and a `system` UI theme is resolved against the OS preference.
+ * @param {string} [exportTheme]
+ * @param {string} [uiTheme]
+ * @param {boolean} [prefersDark]
+ * @returns {string}
+ */
+export function resolveExportTheme(exportTheme, uiTheme, prefersDark = systemPrefersDark()) {
+  const selected = exportTheme || DEFAULT_EXPORT_THEME;
+  const base = selected === 'same' ? uiTheme : selected;
+  if (!base || base === 'system') {
+    return prefersDark ? 'modern-dark' : 'modern-light';
+  }
+  return normalizeThemeKey(base);
+}
 
 export async function getAttributionSetting() {
   try {
@@ -38,11 +73,14 @@ export async function getMessageNumberingSetting() {
 
 /**
  * Reads and normalizes all export-relevant preferences from chrome.storage.sync.
+ * `theme` is the resolved theme for rendered exports (HTML/PDF/PNG), while
+ * `uiTheme` keeps the raw UI setting and `exportTheme` the raw export setting.
  * @param {Record<string, any>} [overrides]
- * @returns {Promise<{ theme: string, includeAttribution: boolean, includeLink: boolean, messageNumbering: string, includeTimestamps: boolean, [key: string]: any }>}
+ * @returns {Promise<{ theme: string, uiTheme: string, exportTheme: string, includeAttribution: boolean, includeLink: boolean, messageNumbering: string, includeTimestamps: boolean, [key: string]: any }>}
  */
 export async function getExportOptions(overrides = {}) {
-  let theme = DEFAULT_THEME;
+  let uiTheme = DEFAULT_THEME;
+  let exportTheme = DEFAULT_EXPORT_THEME;
   let includeAttribution = DEFAULT_INCLUDE_ATTRIBUTION;
   let includeLink = DEFAULT_INCLUDE_LINK;
   let includeThinking = DEFAULT_INCLUDE_THINKING;
@@ -50,7 +88,6 @@ export async function getExportOptions(overrides = {}) {
   let includeTimestamps = DEFAULT_INCLUDE_TIMESTAMPS;
   let includeToc = DEFAULT_INCLUDE_TOC;
   let pageBreakPerPrompt = DEFAULT_PAGE_BREAK_PER_PROMPT;
-  let exportLightMode = DEFAULT_EXPORT_LIGHT_MODE;
   let splitLongPng = DEFAULT_SPLIT_LONG_PNG;
   let messageNumbering = DEFAULT_MESSAGE_NUMBERING;
 
@@ -58,6 +95,7 @@ export async function getExportOptions(overrides = {}) {
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
       const syncData = await chrome.storage.sync.get([
         'theme',
+        'exportTheme',
         'includeAttribution',
         'includeLink',
         'includeThinking',
@@ -65,12 +103,12 @@ export async function getExportOptions(overrides = {}) {
         'includeTimestamps',
         'includeToc',
         'pageBreakPerPrompt',
-        'exportLightMode',
         'splitLongPng',
         'messageNumbering',
       ]);
       if (syncData) {
-        if (syncData.theme) theme = syncData.theme;
+        if (syncData.theme) uiTheme = syncData.theme;
+        if (syncData.exportTheme) exportTheme = syncData.exportTheme;
         if (syncData.includeAttribution !== undefined) {
           includeAttribution = syncData.includeAttribution;
         }
@@ -92,9 +130,6 @@ export async function getExportOptions(overrides = {}) {
         if (syncData.pageBreakPerPrompt !== undefined) {
           pageBreakPerPrompt = syncData.pageBreakPerPrompt === true;
         }
-        if (syncData.exportLightMode !== undefined) {
-          exportLightMode = syncData.exportLightMode === true;
-        }
         if (syncData.splitLongPng !== undefined) {
           splitLongPng = syncData.splitLongPng !== false;
         }
@@ -111,8 +146,13 @@ export async function getExportOptions(overrides = {}) {
     Object.entries(overrides).filter(([, value]) => value !== undefined),
   );
 
+  const resolvedUiTheme = cleanOverrides.uiTheme ?? uiTheme;
+  const resolvedExportTheme = cleanOverrides.exportTheme ?? exportTheme;
+
   return {
-    theme,
+    theme: cleanOverrides.theme ?? resolveExportTheme(resolvedExportTheme, resolvedUiTheme),
+    uiTheme,
+    exportTheme,
     includeAttribution,
     includeLink,
     includeThinking,
@@ -120,7 +160,6 @@ export async function getExportOptions(overrides = {}) {
     includeTimestamps,
     includeToc,
     pageBreakPerPrompt,
-    exportLightMode,
     splitLongPng,
     messageNumbering,
     ...cleanOverrides,
@@ -138,7 +177,19 @@ export function applyExportOptionChanges(currentOptions, changes) {
   let changed = false;
 
   if (changes.theme) {
-    currentOptions.theme = changes.theme.newValue || DEFAULT_THEME;
+    currentOptions.uiTheme = changes.theme.newValue || DEFAULT_THEME;
+    currentOptions.theme = resolveExportTheme(
+      currentOptions.exportTheme || DEFAULT_EXPORT_THEME,
+      currentOptions.uiTheme,
+    );
+    changed = true;
+  }
+  if (changes.exportTheme) {
+    currentOptions.exportTheme = changes.exportTheme.newValue || DEFAULT_EXPORT_THEME;
+    currentOptions.theme = resolveExportTheme(
+      currentOptions.exportTheme,
+      currentOptions.uiTheme || DEFAULT_THEME,
+    );
     changed = true;
   }
   if (changes.includeAttribution) {
@@ -163,10 +214,6 @@ export function applyExportOptionChanges(currentOptions, changes) {
   }
   if (changes.pageBreakPerPrompt) {
     currentOptions.pageBreakPerPrompt = changes.pageBreakPerPrompt.newValue === true;
-    changed = true;
-  }
-  if (changes.exportLightMode) {
-    currentOptions.exportLightMode = changes.exportLightMode.newValue === true;
     changed = true;
   }
   if (changes.includeTimestamps) {

@@ -211,6 +211,18 @@
     "message": "控制弹出窗口、设置页面和预览界面的主题颜色。",
     "description": "Help text for theme setting"
   },
+  "exportThemeLabel": {
+    "message": "导出主题",
+    "description": "Label for export theme dropdown"
+  },
+  "exportThemeHelp": {
+    "message": "控制导出的 HTML、PDF 和 PNG 文件的颜色主题。",
+    "description": "Help text for export theme setting"
+  },
+  "exportThemeSame": {
+    "message": "与扩展主题相同",
+    "description": "Export theme option following the UI theme"
+  },
   "languageSectionTitle": {
     "message": "语言设置",
     "description": "Title for language section"
@@ -436,10 +448,6 @@
   "printSavePdf": {
     "message": "打印 / 保存为 PDF",
     "description": "Print or save PDF button label"
-  },
-  "exportLightMode": {
-    "message": "以浅色模式导出",
-    "description": "Light mode checkbox label for PDF export"
   },
   "copyCode": {
     "message": "复制代码",

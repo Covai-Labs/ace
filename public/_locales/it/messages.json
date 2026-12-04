@@ -211,6 +211,18 @@
     "message": "Controlla il tema colore per popup, opzioni e finestra di anteprima.",
     "description": "Help text for theme setting"
   },
+  "exportThemeLabel": {
+    "message": "Tema di esportazione",
+    "description": "Label for export theme dropdown"
+  },
+  "exportThemeHelp": {
+    "message": "Controlla il tema colori dei file HTML, PDF e PNG esportati.",
+    "description": "Help text for export theme setting"
+  },
+  "exportThemeSame": {
+    "message": "Come il tema dell'estensione",
+    "description": "Export theme option following the UI theme"
+  },
   "languageSectionTitle": {
     "message": "Lingua",
     "description": "Title for language section"
@@ -436,10 +448,6 @@
   "printSavePdf": {
     "message": "Stampa / Salva in PDF",
     "description": "Print or save PDF button label"
-  },
-  "exportLightMode": {
-    "message": "Esporta in modalità chiara",
-    "description": "Light mode checkbox label for PDF export"
   },
   "copyCode": {
     "message": "Copia codice",

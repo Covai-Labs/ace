@@ -211,6 +211,18 @@
     "message": "पॉपअप, विकल्प और पूर्वावलोकन विंडो के लिए रंग थीम नियंत्रित करता है।",
     "description": "Help text for theme setting"
   },
+  "exportThemeLabel": {
+    "message": "निर्यात थीम",
+    "description": "Label for export theme dropdown"
+  },
+  "exportThemeHelp": {
+    "message": "निर्यात की गई HTML, PDF और PNG फ़ाइलों का रंग थीम नियंत्रित करता है।",
+    "description": "Help text for export theme setting"
+  },
+  "exportThemeSame": {
+    "message": "एक्सटेंशन थीम जैसा",
+    "description": "Export theme option following the UI theme"
+  },
   "languageSectionTitle": {
     "message": "भाषा (Language)",
     "description": "Title for language section"
@@ -436,10 +448,6 @@
   "printSavePdf": {
     "message": "प्रिंट / PDF सहेजें",
     "description": "Print or save PDF button label"
-  },
-  "exportLightMode": {
-    "message": "लाइट मोड में निर्यात करें",
-    "description": "Light mode checkbox label for PDF export"
   },
   "copyCode": {
     "message": "कोड कॉपी करें",
