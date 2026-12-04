@@ -12,6 +12,7 @@ import {
   getOmittedAttachmentsSuffix,
 } from './base.js';
 import { markdownToHtml, escapeHtml } from './html.js';
+import { DIL_STYLES } from './dil.js';
 import { sanitizeHtml } from '../utils/sanitizer.js';
 
 export const THEME_PALETTES = {
@@ -506,6 +507,10 @@ export class ImageFormatter extends ExportFormatter {
           : ''
       }
     `;
+
+    const dilStyle = document.createElement('style');
+    dilStyle.textContent = DIL_STYLES;
+    container.prepend(dilStyle);
 
     return container;
   }

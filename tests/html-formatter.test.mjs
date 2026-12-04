@@ -27,6 +27,10 @@ async function importFormatter() {
     path.join(tempDir, 'content', 'lib', 'assets.js'),
   );
   await fs.copyFile(
+    path.resolve('content/formatters/dil.js'),
+    path.join(tempDir, 'content', 'formatters', 'dil.js'),
+  );
+  await fs.copyFile(
     path.resolve('content/formatters/html.js'),
     path.join(tempDir, 'content', 'formatters', 'html.js'),
   );

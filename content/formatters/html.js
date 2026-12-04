@@ -10,6 +10,7 @@ import {
   getOmittedAttachmentsSuffix,
 } from './base.js';
 import { sanitizeHtml } from '../utils/sanitizer.js';
+import { preprocessDilMarkup, DIL_STYLES } from './dil.js';
 import { katexCss, katexJs, autoRenderJs, prismCss, prismJs } from '../lib/assets.js';
 
 export class HtmlFormatter extends ExportFormatter {
@@ -749,6 +750,9 @@ ${prismJs}
     .math-inline {
       padding: 0 0.15rem;
     }
+
+    /* ChatGPT DIL / GenUI layout components */
+${DIL_STYLES}
 
     h2, h3, h4 {
       font-family: 'Outfit', sans-serif;
@@ -1561,6 +1565,27 @@ export function markdownToHtml(mdText) {
     return id;
   });
 
+  const restoreCodePlaceholders = (text) => {
+    let restored = text;
+    for (let i = inlineCodePlaceholders.length - 1; i >= 0; i--) {
+      const { id, content } = inlineCodePlaceholders[i];
+      restored = restored.replaceAll(id, () => content);
+    }
+    for (let i = codeBlockPlaceholders.length - 1; i >= 0; i--) {
+      const { id, content } = codeBlockPlaceholders[i];
+      restored = restored.replaceAll(id, () => content);
+    }
+    return restored;
+  };
+
+  // 2b. Preprocess ChatGPT DIL / GenUI blocks and inline <svg> before math/markdown
+  const dilResult = preprocessDilMarkup(
+    mdText,
+    (inner) => markdownToHtml(restoreCodePlaceholders(inner)),
+    (inner) => inlineParse(restoreCodePlaceholders(inner)),
+  );
+  mdText = dilResult.text;
+
   // Fallback: normalize XML-style <Image alt="..." caption="..." src="..."/> tags into markdown images
   // (Runs after code blocks are protected so code samples are not modified)
   mdText = mdText.replace(/<Image\s+([^>]*?)(?:\/>|>(?:\s*<\/Image>)?)/gi, (match, attrsStr) => {
@@ -1614,14 +1639,7 @@ export function markdownToHtml(mdText) {
   });
 
   // 6. Restore code blocks
-  for (let i = inlineCodePlaceholders.length - 1; i >= 0; i--) {
-    const { id, content } = inlineCodePlaceholders[i];
-    mdText = mdText.replace(id, () => content);
-  }
-  for (let i = codeBlockPlaceholders.length - 1; i >= 0; i--) {
-    const { id, content } = codeBlockPlaceholders[i];
-    mdText = mdText.replace(id, () => content);
-  }
+  mdText = restoreCodePlaceholders(mdText);
 
   // 7. Extract reference link / image definitions: [label]: url or [label]: <url>
   const referenceDefs = new Map();
@@ -1835,6 +1853,12 @@ export function markdownToHtml(mdText) {
   }
 
   closeAllBlocks();
+
+  if (dilResult.placeholders.size > 0) {
+    for (const [id, dilHtml] of dilResult.placeholders.entries()) {
+      html = html.replace(`<p>${id}</p>`, () => dilHtml).replaceAll(id, () => dilHtml);
+    }
+  }
 
   return html;
 }
