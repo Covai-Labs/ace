@@ -224,7 +224,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     const resolved = theme || currentExportTheme;
     try {
       if (previewRendered && previewRendered.contentWindow) {
-        previewRendered.contentWindow.postMessage({ action: 'setTheme', theme: resolved }, '*');
+        previewRendered.contentWindow.postMessage(
+          { action: 'setTheme', theme: resolved },
+          window.location.origin,
+        );
       }
     } catch {
       // Ignore iframe postMessage error
