@@ -425,13 +425,27 @@ test('ChatGPTParser resolves <AsyncImage> via metadata.genui_components in both 
     },
   ];
 
+  const expectedUrl = 'https://images.openai.com/static-rsc-4/img-inline?purpose=inline';
+  const expectedText = `Before\n![solar inverter diagram](${expectedUrl})\nAfter`;
+
   const resolvedWithImg = resolveGenuiComponents(partText, genui_components, true);
-  assert.ok(
-    resolvedWithImg.includes(
-      '![solar inverter diagram](https://images.openai.com/static-rsc-4/img-inline?purpose=inline)',
-    ),
-  );
+  assert.equal(resolvedWithImg, expectedText);
   assert.equal(resolvedWithImg.includes('<AsyncImage'), false);
+
+  const singleQuotedTag = "<AsyncImage query='wind turbine' aspectRatio='5:3'/>";
+  const singleQuotedRes = resolveGenuiComponents(
+    singleQuotedTag,
+    [
+      {
+        type: 'async_image',
+        start_index: 0,
+        end_index: singleQuotedTag.length,
+        safe_urls: [{ url: 'https://example.com/photo(1).png' }],
+      },
+    ],
+    true,
+  );
+  assert.equal(singleQuotedRes, '![wind turbine](https://example.com/photo%281%29.png)');
 
   const resolvedWithoutImg = resolveGenuiComponents(partText, genui_components, false);
   assert.equal(resolvedWithoutImg, 'Before\n\nAfter');
@@ -446,11 +460,7 @@ test('ChatGPTParser resolves <AsyncImage> via metadata.genui_components in both 
     ],
     true,
   );
-  assert.ok(
-    arrayMsgs[0].segments[0].content.includes(
-      '![solar inverter diagram](https://images.openai.com/static-rsc-4/img-inline?purpose=inline)',
-    ),
-  );
+  assert.equal(arrayMsgs[0].segments[0].content, expectedText);
 
   const mapping = {
     root: { id: 'root', parent: null, children: ['m1'], message: null },
@@ -467,9 +477,5 @@ test('ChatGPTParser resolves <AsyncImage> via metadata.genui_components in both 
     },
   };
   const mappingMsgs = linearize(mapping, true, 'm1');
-  assert.ok(
-    mappingMsgs[0].segments[0].content.includes(
-      '![solar inverter diagram](https://images.openai.com/static-rsc-4/img-inline?purpose=inline)',
-    ),
-  );
+  assert.equal(mappingMsgs[0].segments[0].content, expectedText);
 });

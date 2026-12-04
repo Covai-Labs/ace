@@ -312,16 +312,25 @@ export function resolveGenuiComponents(
     let replacement = "";
     if (includeImages) {
       const altMatch =
-        slice.match(/\balt="([^"]*)"/i) ||
-        slice.match(/\bquery="([^"]*)"/i) ||
-        slice.match(/\bcaption="([^"]*)"/i);
-      const rawAlt = altMatch ? altMatch[1] : "Image";
+        slice.match(/\balt=(?:"([^"]*)"|'([^']*)')/i) ||
+        slice.match(/\bquery=(?:"([^"]*)"|'([^']*)')/i) ||
+        slice.match(/\bcaption=(?:"([^"]*)"|'([^']*)')/i);
+      const rawAlt = altMatch
+        ? (altMatch[1] ?? altMatch[2] ?? "Image")
+        : "Image";
       const alt = rawAlt
         .replace(/\\/g, "\\\\")
         .replace(/\[/g, "\\[")
         .replace(/\]/g, "\\]");
       const imageUrl = pickGenuiImageUrl(comp.safe_urls);
-      replacement = imageUrl ? `![${alt}](${imageUrl})` : `[Image: ${rawAlt}]`;
+      if (imageUrl) {
+        const safeUrl = imageUrl.replace(/[()]/g, (c) =>
+          c === "(" ? "%28" : "%29",
+        );
+        replacement = `![${alt}](${safeUrl})`;
+      } else {
+        replacement = `[Image: ${alt}]`;
+      }
     }
 
     out =
@@ -468,7 +477,14 @@ export function linearizeMessagesArray(apiMessages, includeImages) {
         typeof content.text === "string" &&
         content.text.trim()
       ) {
-        segments.push({ type: "text", content: content.text.trim() });
+        const resolvedStandalone = resolveGenuiComponents(
+          content.text,
+          msg?.metadata?.genui_components,
+          includeImages,
+        ).trim();
+        if (resolvedStandalone) {
+          segments.push({ type: "text", content: resolvedStandalone });
+        }
       }
     }
 
@@ -703,7 +719,14 @@ export function linearize(mapping, includeImages, currentNodeId) {
         parts.length === 0 &&
         msg.content?.content_type !== "code"
       ) {
-        segments.push({ type: "text", content: msg.content.text.trim() });
+        const resolvedStandalone = resolveGenuiComponents(
+          msg.content.text,
+          msg?.metadata?.genui_components,
+          includeImages,
+        ).trim();
+        if (resolvedStandalone) {
+          segments.push({ type: "text", content: resolvedStandalone });
+        }
       }
 
       // Handle o1/o3/o4 reasoning thoughts array: content.thoughts = [{ summary, content }]
