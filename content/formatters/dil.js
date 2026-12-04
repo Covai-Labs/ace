@@ -45,6 +45,7 @@ const DIL_TOP_TAGS = new Set([
   'title',
   'text',
   'caption',
+  'label',
   'divider',
   'spacer',
   'slider',
@@ -53,11 +54,211 @@ const DIL_TOP_TAGS = new Set([
   'asyncimage',
 ]);
 
-const DIL_CONTAINER_TAGS = new Set(['grid', 'grid-item', 'box', 'card', 'row']);
+const DIL_BLOCK_PLACEHOLDER_TAGS = new Set([
+  'grid',
+  'grid-item',
+  'box',
+  'card',
+  'row',
+  'title',
+  'text',
+  'caption',
+  'divider',
+  'spacer',
+  'slider',
+  'svg',
+  'asyncimage',
+]);
 const DIL_INLINE_TEXT_TAGS = new Set(['badge', 'title', 'text', 'caption', 'label', 'button']);
 const DIL_VOID_TAGS = new Set(['divider', 'spacer', 'slider', 'asyncimage', 'icon']);
 
+const MAX_DIRECTIVE_DEPTH = 16;
+const MAX_EACH_ITEMS = 500;
+const MAX_EXPANDED_CHARS = 500_000;
+
+export const DIL_STYLES = `
+    .dil-grid {
+      display: grid;
+      grid-template-columns: repeat(var(--dil-cols, 1), minmax(0, 1fr));
+      gap: 0.75rem;
+      margin: 0.75rem 0;
+    }
+
+    @media (max-width: 640px) {
+      .dil-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .dil-grid-item {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .dil-box {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      min-width: 0;
+      border-radius: 0.5rem;
+    }
+
+    .dil-box-border {
+      border: 1px solid var(--border, #e2e8f0);
+    }
+
+    .dil-box > :first-child,
+    .dil-grid-item > :first-child {
+      margin-top: 0;
+    }
+
+    .dil-box > :last-child,
+    .dil-grid-item > :last-child {
+      margin-bottom: 0;
+    }
+
+    .dil-row {
+      display: flex;
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .dil-badge {
+      display: inline-flex;
+      align-items: center;
+      align-self: flex-start;
+      width: fit-content;
+      padding: 0.15rem 0.55rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      line-height: 1.4;
+      background-color: var(--accent-light, #e0e7ff);
+      color: var(--accent, #4f46e5);
+    }
+
+    .dil-badge.dil-color-success {
+      background-color: rgba(22, 163, 74, 0.14);
+      color: #16a34a;
+    }
+
+    .dil-badge.dil-color-warning {
+      background-color: rgba(217, 119, 6, 0.14);
+      color: #d97706;
+    }
+
+    .dil-badge.dil-color-error {
+      background-color: rgba(220, 38, 38, 0.14);
+      color: #dc2626;
+    }
+
+    .dil-badge.dil-color-discovery {
+      background-color: rgba(147, 51, 234, 0.14);
+      color: #9333ea;
+    }
+
+    .dil-title {
+      font-family: 'Outfit', sans-serif;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+
+    .dil-size-xs { font-size: 0.75rem; }
+    .dil-size-sm { font-size: 0.875rem; }
+    .dil-size-md { font-size: 1rem; }
+    .dil-size-lg { font-size: 1.125rem; }
+    .dil-size-xl { font-size: 1.25rem; }
+    .dil-size-2xl { font-size: 1.5rem; }
+
+    .dil-weight-medium { font-weight: 500; }
+    .dil-weight-semibold { font-weight: 600; }
+    .dil-weight-bold { font-weight: 700; }
+
+    .dil-color-secondary { color: var(--text-secondary, #475569); }
+    .dil-color-success { color: #16a34a; }
+    .dil-color-warning { color: #d97706; }
+    .dil-color-error { color: #dc2626; }
+    .dil-color-info { color: var(--accent, #4f46e5); }
+
+    .dil-tabular { font-variant-numeric: tabular-nums; }
+
+    .dil-caption {
+      font-size: 0.78rem;
+      color: var(--text-secondary, #475569);
+    }
+
+    .dil-label {
+      font-size: 0.875rem;
+      font-weight: 500;
+    }
+
+    .dil-divider {
+      border: none;
+      border-top: 1px solid var(--border, #e2e8f0);
+      margin: 0.35rem 0;
+      width: 100%;
+    }
+
+    .dil-slider {
+      padding: 0.35rem 0;
+      width: 100%;
+    }
+
+    .dil-slider-track {
+      position: relative;
+      height: 0.35rem;
+      border-radius: 9999px;
+      background-color: var(--border, #e2e8f0);
+    }
+
+    .dil-slider-fill {
+      height: 100%;
+      border-radius: 9999px;
+      background-color: var(--accent, #4f46e5);
+    }
+
+    .dil-slider-thumb {
+      position: absolute;
+      top: 50%;
+      width: 0.85rem;
+      height: 0.85rem;
+      border-radius: 9999px;
+      background-color: var(--accent, #4f46e5);
+      border: 2px solid var(--bg-card, #ffffff);
+      transform: translate(-50%, -50%);
+    }
+
+    .dil-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.35rem 0.75rem;
+      border-radius: 0.375rem;
+      border: 1px solid var(--border, #e2e8f0);
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--text-primary, #0f172a);
+      background-color: var(--bg-card, #ffffff);
+    }
+
+    .dil-svg-wrap {
+      width: 100%;
+      margin: 0.5rem 0;
+      overflow-x: auto;
+    }
+
+    .dil-svg-wrap svg {
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
+`;
+
 const SVG_ATTR_MAP = Object.freeze({
+  className: 'class',
   accentHeight: 'accent-height',
   alignmentBaseline: 'alignment-baseline',
   arabicForm: 'arabic-form',
@@ -474,10 +675,17 @@ export function evalSafeExpr(expr, scope = {}) {
     consume(); // '('
     const args = [];
     while (pos < tokens.length && peek()?.value !== ')') {
+      const before = pos;
       args.push(parseTernary());
-      if (peek()?.value === ',') consume();
+      if (pos === before) throw new Error('Unexpected token in argument list');
+      if (peek()?.value === ',') {
+        consume();
+      } else if (peek()?.value !== ')') {
+        throw new Error('Expected comma in argument list');
+      }
     }
-    if (peek()?.value === ')') consume();
+    if (peek()?.value !== ')') throw new Error('Expected closing paren');
+    consume();
     return args;
   }
 
@@ -517,10 +725,17 @@ export function evalSafeExpr(expr, scope = {}) {
       consume();
       const arr = [];
       while (pos < tokens.length && peek()?.value !== ']') {
+        const before = pos;
         arr.push(parseTernary());
-        if (peek()?.value === ',') consume();
+        if (pos === before) throw new Error('Unexpected token in array');
+        if (peek()?.value === ',') {
+          consume();
+        } else if (peek()?.value !== ']') {
+          throw new Error('Expected comma in array');
+        }
       }
-      if (peek()?.value === ']') consume();
+      if (peek()?.value !== ']') throw new Error('Expected closing bracket');
+      consume();
       return arr;
     }
 
@@ -528,6 +743,7 @@ export function evalSafeExpr(expr, scope = {}) {
       consume();
       const obj = {};
       while (pos < tokens.length && peek()?.value !== '}') {
+        const before = pos;
         const keyTok = consume();
         if (!keyTok) break;
         const key = keyTok.value;
@@ -542,6 +758,7 @@ export function evalSafeExpr(expr, scope = {}) {
           obj[key] = val;
         }
         if (peek()?.value === ',') consume();
+        if (pos === before) break;
       }
       if (peek()?.value === '}') consume();
       return obj;
@@ -551,7 +768,8 @@ export function evalSafeExpr(expr, scope = {}) {
   }
 
   try {
-    return parseTernary();
+    const result = parseTernary();
+    return pos === tokens.length ? result : undefined;
   } catch {
     return undefined;
   }
@@ -644,19 +862,31 @@ function findMatchingBlockEnd(str, startIdx, openPrefix, closeTag) {
   return null;
 }
 
-function expandDirectives(input, scope) {
+function expandDirectives(input, scope, depth = 0) {
+  if (depth > MAX_DIRECTIVE_DEPTH || input.length > MAX_EXPANDED_CHARS) {
+    return input;
+  }
+
   let out = '';
   let i = 0;
 
   while (i < input.length) {
+    if (out.length > MAX_EXPANDED_CHARS) {
+      return out;
+    }
+
     const open = input.indexOf('{', i);
     if (open === -1) {
       out += input.slice(i);
       break;
     }
 
-    // Preserve LaTeX math commands or braces preceded by backslash (e.g. \frac{1}{2}, \{)
-    if (open > 0 && input[open - 1] === '\\') {
+    // Preserve LaTeX math commands or braces preceded by backslash (e.g. \frac{r}{2}, \{)
+    const beforeCtx = input.slice(Math.max(0, open - 64), open);
+    if (
+      (open > 0 && input[open - 1] === '\\') ||
+      /\\[a-zA-Z]+(?:\s*\{[^{}]*\})*\s*$/.test(beforeCtx)
+    ) {
       out += input.slice(i, open + 1);
       i = open + 1;
       continue;
@@ -694,7 +924,7 @@ function expandDirectives(input, scope) {
         }
         for (let bi = 0; bi < block.branches.length; bi++) {
           if (evalSafeExpr(conds[bi], scope)) {
-            out += expandDirectives(block.branches[bi].body, scope);
+            out += expandDirectives(block.branches[bi].body, scope, depth + 1);
             break;
           }
         }
@@ -715,11 +945,13 @@ function expandDirectives(input, scope) {
         const [, listExpr, itemVar, idxVar] = eachMatch;
         const list = evalSafeExpr(listExpr, scope);
         if (Array.isArray(list)) {
-          for (let idx = 0; idx < list.length; idx++) {
+          const limit = Math.min(list.length, MAX_EACH_ITEMS);
+          for (let idx = 0; idx < limit; idx++) {
+            if (out.length > MAX_EXPANDED_CHARS) break;
             const childScope = { ...scope };
             if (!BLOCKED_PROPS.has(itemVar)) childScope[itemVar] = list[idx];
             if (idxVar && !BLOCKED_PROPS.has(idxVar)) childScope[idxVar] = idx;
-            out += expandDirectives(block.branches[0].body, childScope);
+            out += expandDirectives(block.branches[0].body, childScope, depth + 1);
           }
         }
         i = block.endIdx;
@@ -727,9 +959,11 @@ function expandDirectives(input, scope) {
       }
     }
 
-    // Inline expression {expr} — only substitute if it evaluates to a defined primitive
+    // Inline expression {expr}
     const val = evalSafeExpr(inner, scope);
-    if (val !== undefined && val !== null && typeof val !== 'object' && typeof val !== 'function') {
+    if (val === false || val === null) {
+      // JSX omits false/null in child position
+    } else if (val !== undefined && typeof val !== 'object' && typeof val !== 'function') {
       out += String(val);
     } else {
       out += input.slice(open, close + 1);
@@ -863,12 +1097,55 @@ function resolveDilRadius(radius) {
   return map[radius] || '';
 }
 
+const DANGEROUS_SVG_TAGS = new Set(['script', 'foreignobject', 'iframe', 'object', 'embed']);
+
+function stripDangerousSvgTags(svg) {
+  let out = '';
+  let i = 0;
+
+  while (i < svg.length) {
+    const lt = svg.indexOf('<', i);
+    if (lt === -1) {
+      out += svg.slice(i);
+      break;
+    }
+
+    const match = svg.slice(lt).match(/^<(\/)?([a-zA-Z][a-zA-Z0-9-]*)(?=[\s>/])/);
+    if (!match || !DANGEROUS_SVG_TAGS.has(match[2].toLowerCase())) {
+      out += svg.slice(i, lt + 1);
+      i = lt + 1;
+      continue;
+    }
+
+    const isClosing = Boolean(match[1]);
+    const tagName = match[2];
+    const openEnd = findTagOpenEnd(svg, lt + match[0].length);
+    out += svg.slice(i, lt);
+
+    if (!openEnd) {
+      // Malformed dangerous tag; drop the '<' to prevent element injection
+      i = lt + 1;
+      continue;
+    }
+
+    if (isClosing || openEnd.selfClosing) {
+      i = openEnd.endIdx + 1;
+      continue;
+    }
+
+    const closeInfo = findMatchingCloseTag(svg, tagName, openEnd.endIdx + 1);
+    i = closeInfo ? closeInfo.outerEnd : openEnd.endIdx + 1;
+  }
+
+  return out;
+}
+
 function renderSvgElement(rawSvg, scope) {
   // Expand any remaining {expr} inside SVG attributes/text
   const expanded = expandDirectives(rawSvg, scope);
 
-  // Strip any <script>...</script> blocks
-  let safe = expanded.replace(/<script\b[\s\S]*?<\/script>/gi, '');
+  // Strip any <script>, <foreignObject>, <iframe>, <object>, <embed> elements
+  let safe = stripDangerousSvgTags(expanded);
 
   // Normalize tag attributes: convert JSX camelCase SVG attrs and strip on* / javascript:
   safe = safe.replace(
@@ -911,14 +1188,28 @@ function dedentLines(text) {
     .trim();
 }
 
-function renderDilTag(tagName, attrs, innerRaw, scope, renderMarkdownFn, renderInlineFn) {
+function renderDilTag(
+  tagName,
+  attrs,
+  innerRaw,
+  scope,
+  renderMarkdownFn,
+  renderInlineFn,
+  renderToken,
+) {
   const tag = tagName.toLowerCase();
 
   if (tag === 'grid') {
     const cols = Number(attrs.columns) > 0 ? Number(attrs.columns) : 1;
     const gap = Number(attrs.gap) >= 0 ? `gap: ${Number(attrs.gap) * 0.25}rem;` : '';
     const style = `--dil-cols: ${cols}; ${gap}`.trim();
-    const innerHtml = renderDilChildren(innerRaw, scope, renderMarkdownFn, renderInlineFn);
+    const innerHtml = renderDilChildren(
+      innerRaw,
+      scope,
+      renderMarkdownFn,
+      renderInlineFn,
+      renderToken,
+    );
     return `<div class="dil-grid" style="${escapeAttr(style)}">${innerHtml}</div>`;
   }
 
@@ -927,7 +1218,13 @@ function renderDilTag(tagName, attrs, innerRaw, scope, renderMarkdownFn, renderI
     if (Number(attrs.colSpan) > 1) styles.push(`grid-column: span ${Number(attrs.colSpan)}`);
     if (Number(attrs.rowSpan) > 1) styles.push(`grid-row: span ${Number(attrs.rowSpan)}`);
     const styleAttr = styles.length ? ` style="${escapeAttr(styles.join('; '))}"` : '';
-    const innerHtml = renderDilChildren(innerRaw, scope, renderMarkdownFn, renderInlineFn);
+    const innerHtml = renderDilChildren(
+      innerRaw,
+      scope,
+      renderMarkdownFn,
+      renderInlineFn,
+      renderToken,
+    );
     return `<div class="dil-grid-item"${styleAttr}>${innerHtml}</div>`;
   }
 
@@ -946,7 +1243,13 @@ function renderDilTag(tagName, attrs, innerRaw, scope, renderMarkdownFn, renderI
     if (Number(attrs.gap) >= 0) styles.push(`gap: ${Number(attrs.gap) * 0.25}rem`);
 
     const styleAttr = styles.length ? ` style="${escapeAttr(styles.join('; '))}"` : '';
-    const innerHtml = renderDilChildren(innerRaw, scope, renderMarkdownFn, renderInlineFn);
+    const innerHtml = renderDilChildren(
+      innerRaw,
+      scope,
+      renderMarkdownFn,
+      renderInlineFn,
+      renderToken,
+    );
     return `<div class="${classes.join(' ')}"${styleAttr}>${innerHtml}</div>`;
   }
 
@@ -958,7 +1261,13 @@ function renderDilTag(tagName, attrs, innerRaw, scope, renderMarkdownFn, renderI
     if (attrs.align) styles.push(`align-items: ${sanitizeCssValue(attrs.align)}`);
     if (Number(attrs.gap) >= 0) styles.push(`gap: ${Number(attrs.gap) * 0.25}rem`);
     const styleAttr = styles.length ? ` style="${escapeAttr(styles.join('; '))}"` : '';
-    const innerHtml = renderDilChildren(innerRaw, scope, renderMarkdownFn, renderInlineFn);
+    const innerHtml = renderDilChildren(
+      innerRaw,
+      scope,
+      renderMarkdownFn,
+      renderInlineFn,
+      renderToken,
+    );
     return `<div class="dil-row"${styleAttr}>${innerHtml}</div>`;
   }
 
@@ -1003,12 +1312,13 @@ function renderDilTag(tagName, attrs, innerRaw, scope, renderMarkdownFn, renderI
   return '';
 }
 
-function renderDilChildren(innerRaw, scope, renderMarkdownFn, renderInlineFn) {
+function renderDilChildren(innerRaw, scope, renderMarkdownFn, renderInlineFn, renderToken) {
   const { text, placeholders } = extractDilBlocks(
     innerRaw,
     scope,
     renderMarkdownFn,
     renderInlineFn,
+    renderToken,
   );
   const dedented = dedentLines(text);
   if (!dedented) return '';
@@ -1021,7 +1331,13 @@ function renderDilChildren(innerRaw, scope, renderMarkdownFn, renderInlineFn) {
 
 let dilPlaceholderCounter = 0;
 
-function extractDilBlocks(input, scope, renderMarkdownFn, renderInlineFn) {
+function extractDilBlocks(
+  input,
+  scope,
+  renderMarkdownFn,
+  renderInlineFn,
+  renderToken = Math.random().toString(36).slice(2, 8),
+) {
   const placeholders = new Map();
   let out = '';
   let i = 0;
@@ -1080,12 +1396,20 @@ function extractDilBlocks(input, scope, renderMarkdownFn, renderInlineFn) {
     const renderedHtml =
       lowerTag === 'svg'
         ? renderSvgElement(input.slice(lt, outerEnd), scope)
-        : renderDilTag(tagName, attrs, innerRaw, scope, renderMarkdownFn, renderInlineFn);
+        : renderDilTag(
+            tagName,
+            attrs,
+            innerRaw,
+            scope,
+            renderMarkdownFn,
+            renderInlineFn,
+            renderToken,
+          );
 
-    const id = `@@HTML_DIL_BLOCK_${dilPlaceholderCounter++}@@`;
+    const id = `@@HTML_DIL_${renderToken}_${dilPlaceholderCounter++}@@`;
     placeholders.set(id, renderedHtml);
 
-    if (DIL_CONTAINER_TAGS.has(lowerTag) || lowerTag === 'svg' || DIL_VOID_TAGS.has(lowerTag)) {
+    if (DIL_BLOCK_PLACEHOLDER_TAGS.has(lowerTag)) {
       out += `\n\n${id}\n\n`;
     } else {
       out += id;
@@ -1110,7 +1434,10 @@ export function preprocessDilMarkup(mdText, renderMarkdownFn, renderInlineFn = n
   if (!mdText) return { text: mdText, placeholders };
 
   const hasDilDirective = /\{(?:@body|#if|#each)\b/.test(mdText);
-  const hasDilTag = /<(?:grid|grid-item|box|card|row|svg|AsyncImage)\b/i.test(mdText);
+  const hasDilTag =
+    /<(?:grid|grid-item|box|card|row|badge|title|text|caption|label|divider|spacer|slider|button|svg|AsyncImage)\b/i.test(
+      mdText,
+    );
 
   if (!hasDilDirective && !hasDilTag) {
     return { text: mdText, placeholders };

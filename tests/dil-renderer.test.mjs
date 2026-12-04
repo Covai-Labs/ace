@@ -114,3 +114,26 @@ test('evalSafeExpr blocks prototype pollution and arrow functions', () => {
   assert.equal(evalSafeExpr('v => v * 2', {}), undefined);
   assert.equal(evalSafeExpr('Math.round(3.6)', {}), 4);
 });
+
+test('dil handles malformed expressions, LaTeX braced args, label, className, and script variants safely', () => {
+  assert.equal(evalSafeExpr('Math.round(1 2)', {}), undefined);
+  assert.equal(evalSafeExpr('[1 2]', {}), undefined);
+
+  const md = [
+    '{@body const [r,setR]=DIL.useState(10)}',
+    '<box border>',
+    '  <label>Value</label>',
+    '  \\[ \\frac{r}{2} \\]',
+    '  <svg className="chart" viewBox="0 0 10 10"><script>bad()</script ><foreignObject><div/></foreignObject><rect width="10" height="10"/></svg>',
+    '</box>',
+  ].join('\n');
+
+  const html = markdownToHtml(md);
+  assert.ok(html.includes('<span class="dil-label">Value</span>'));
+  assert.ok(html.includes('\\frac{r}{2}'));
+  assert.ok(
+    html.includes('<svg class="chart" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'),
+  );
+  assert.equal(html.includes('<script'), false);
+  assert.equal(html.includes('<foreignObject'), false);
+});

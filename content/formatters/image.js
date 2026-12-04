@@ -12,6 +12,7 @@ import {
   getOmittedAttachmentsSuffix,
 } from './base.js';
 import { markdownToHtml, escapeHtml } from './html.js';
+import { DIL_STYLES } from './dil.js';
 import { sanitizeHtml } from '../utils/sanitizer.js';
 
 export const THEME_PALETTES = {
@@ -468,6 +469,7 @@ export class ImageFormatter extends ExportFormatter {
         .ai-exporter-png-container ul.task-list { list-style: none; padding-left: 0; }
         .ai-exporter-png-container .task-list-item { list-style: none; display: flex; align-items: baseline; gap: 6px; margin: 4px 0; }
         .ai-exporter-png-container .task-checkbox { accent-color: ${palette.accent}; width: 14px; height: 14px; margin: 0; }
+        ${DIL_STYLES}
       </style>
 
       <!-- Header -->

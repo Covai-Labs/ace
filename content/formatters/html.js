@@ -10,7 +10,7 @@ import {
   getOmittedAttachmentsSuffix,
 } from './base.js';
 import { sanitizeHtml } from '../utils/sanitizer.js';
-import { preprocessDilMarkup } from './dil.js';
+import { preprocessDilMarkup, DIL_STYLES } from './dil.js';
 import { katexCss, katexJs, autoRenderJs, prismCss, prismJs } from '../lib/assets.js';
 
 export class HtmlFormatter extends ExportFormatter {
@@ -752,184 +752,7 @@ ${prismJs}
     }
 
     /* ChatGPT DIL / GenUI layout components */
-    .dil-grid {
-      display: grid;
-      grid-template-columns: repeat(var(--dil-cols, 1), minmax(0, 1fr));
-      gap: 0.75rem;
-      margin: 0.75rem 0;
-    }
-
-    @media (max-width: 640px) {
-      .dil-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    .dil-grid-item {
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-    }
-
-    .dil-box {
-      display: flex;
-      flex-direction: column;
-      gap: 0.5rem;
-      min-width: 0;
-      border-radius: 0.5rem;
-    }
-
-    .dil-box-border {
-      border: 1px solid var(--border);
-    }
-
-    .dil-box > :first-child,
-    .dil-grid-item > :first-child {
-      margin-top: 0;
-    }
-
-    .dil-box > :last-child,
-    .dil-grid-item > :last-child {
-      margin-bottom: 0;
-    }
-
-    .dil-row {
-      display: flex;
-      flex-direction: row;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.5rem;
-    }
-
-    .dil-badge {
-      display: inline-flex;
-      align-items: center;
-      align-self: flex-start;
-      width: fit-content;
-      padding: 0.15rem 0.55rem;
-      border-radius: 9999px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      line-height: 1.4;
-      background-color: var(--accent-light);
-      color: var(--accent);
-    }
-
-    .dil-badge.dil-color-success {
-      background-color: rgba(22, 163, 74, 0.14);
-      color: #16a34a;
-    }
-
-    .dil-badge.dil-color-warning {
-      background-color: rgba(217, 119, 6, 0.14);
-      color: #d97706;
-    }
-
-    .dil-badge.dil-color-error {
-      background-color: rgba(220, 38, 38, 0.14);
-      color: #dc2626;
-    }
-
-    .dil-badge.dil-color-discovery {
-      background-color: rgba(147, 51, 234, 0.14);
-      color: #9333ea;
-    }
-
-    .dil-title {
-      font-family: 'Outfit', sans-serif;
-      font-weight: 700;
-      line-height: 1.25;
-    }
-
-    .dil-size-xs { font-size: 0.75rem; }
-    .dil-size-sm { font-size: 0.875rem; }
-    .dil-size-md { font-size: 1rem; }
-    .dil-size-lg { font-size: 1.125rem; }
-    .dil-size-xl { font-size: 1.25rem; }
-    .dil-size-2xl { font-size: 1.5rem; }
-
-    .dil-weight-medium { font-weight: 500; }
-    .dil-weight-semibold { font-weight: 600; }
-    .dil-weight-bold { font-weight: 700; }
-
-    .dil-color-secondary { color: var(--text-secondary); }
-    .dil-color-success { color: #16a34a; }
-    .dil-color-warning { color: #d97706; }
-    .dil-color-error { color: #dc2626; }
-    .dil-color-info { color: var(--accent); }
-
-    .dil-tabular { font-variant-numeric: tabular-nums; }
-
-    .dil-caption {
-      font-size: 0.78rem;
-      color: var(--text-secondary);
-    }
-
-    .dil-label {
-      font-size: 0.875rem;
-      font-weight: 500;
-    }
-
-    .dil-divider {
-      border: none;
-      border-top: 1px solid var(--border);
-      margin: 0.35rem 0;
-      width: 100%;
-    }
-
-    .dil-slider {
-      padding: 0.35rem 0;
-      width: 100%;
-    }
-
-    .dil-slider-track {
-      position: relative;
-      height: 0.35rem;
-      border-radius: 9999px;
-      background-color: var(--border);
-    }
-
-    .dil-slider-fill {
-      height: 100%;
-      border-radius: 9999px;
-      background-color: var(--accent);
-    }
-
-    .dil-slider-thumb {
-      position: absolute;
-      top: 50%;
-      width: 0.85rem;
-      height: 0.85rem;
-      border-radius: 9999px;
-      background-color: var(--accent);
-      border: 2px solid var(--bg-card);
-      transform: translate(-50%, -50%);
-    }
-
-    .dil-button {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.35rem 0.75rem;
-      border-radius: 0.375rem;
-      border: 1px solid var(--border);
-      font-size: 0.8rem;
-      font-weight: 500;
-      color: var(--text-primary);
-      background-color: var(--bg-card);
-    }
-
-    .dil-svg-wrap {
-      width: 100%;
-      margin: 0.5rem 0;
-      overflow-x: auto;
-    }
-
-    .dil-svg-wrap svg {
-      max-width: 100%;
-      height: auto;
-      display: block;
-    }
+${DIL_STYLES}
 
     h2, h3, h4 {
       font-family: 'Outfit', sans-serif;
@@ -1816,14 +1639,7 @@ export function markdownToHtml(mdText) {
   });
 
   // 6. Restore code blocks
-  for (let i = inlineCodePlaceholders.length - 1; i >= 0; i--) {
-    const { id, content } = inlineCodePlaceholders[i];
-    mdText = mdText.replace(id, () => content);
-  }
-  for (let i = codeBlockPlaceholders.length - 1; i >= 0; i--) {
-    const { id, content } = codeBlockPlaceholders[i];
-    mdText = mdText.replace(id, () => content);
-  }
+  mdText = restoreCodePlaceholders(mdText);
 
   // 7. Extract reference link / image definitions: [label]: url or [label]: <url>
   const referenceDefs = new Map();
