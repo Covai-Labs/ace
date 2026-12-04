@@ -403,3 +403,73 @@ test('ChatGPTParser parses signed-out / anonymous session from real HTML fixture
     global.document = oldDocument;
   }
 });
+
+test('ChatGPTParser resolves <AsyncImage> via metadata.genui_components in both API shapes', async () => {
+  const { linearize, linearizeMessagesArray, resolveGenuiComponents } =
+    await import('../packages/decant-core/ai/chatgpt.js');
+
+  const tag = '<AsyncImage query="solar inverter diagram" aspectRatio="5:3" width="100%"/>';
+  const partText = `Before\n${tag}\nAfter`;
+  const start = partText.indexOf(tag);
+  const end = start + tag.length;
+  const genui_components = [
+    {
+      type: 'async_image',
+      start_index: start,
+      end_index: end,
+      safe_urls: [
+        { url: 'https://example.com/article-page' },
+        { url: 'https://images.openai.com/static-rsc-4/img-full?purpose=fullsize' },
+        { url: 'https://images.openai.com/static-rsc-4/img-inline?purpose=inline' },
+      ],
+    },
+  ];
+
+  const resolvedWithImg = resolveGenuiComponents(partText, genui_components, true);
+  assert.ok(
+    resolvedWithImg.includes(
+      '![solar inverter diagram](https://images.openai.com/static-rsc-4/img-inline?purpose=inline)',
+    ),
+  );
+  assert.equal(resolvedWithImg.includes('<AsyncImage'), false);
+
+  const resolvedWithoutImg = resolveGenuiComponents(partText, genui_components, false);
+  assert.equal(resolvedWithoutImg, 'Before\n\nAfter');
+
+  const arrayMsgs = linearizeMessagesArray(
+    [
+      {
+        author: { role: 'assistant' },
+        content: { content_type: 'text', parts: [partText] },
+        metadata: { genui_components },
+      },
+    ],
+    true,
+  );
+  assert.ok(
+    arrayMsgs[0].segments[0].content.includes(
+      '![solar inverter diagram](https://images.openai.com/static-rsc-4/img-inline?purpose=inline)',
+    ),
+  );
+
+  const mapping = {
+    root: { id: 'root', parent: null, children: ['m1'], message: null },
+    m1: {
+      id: 'm1',
+      parent: 'root',
+      children: [],
+      message: {
+        id: 'm1',
+        author: { role: 'assistant' },
+        content: { content_type: 'text', parts: [partText] },
+        metadata: { genui_components },
+      },
+    },
+  };
+  const mappingMsgs = linearize(mapping, true, 'm1');
+  assert.ok(
+    mappingMsgs[0].segments[0].content.includes(
+      '![solar inverter diagram](https://images.openai.com/static-rsc-4/img-inline?purpose=inline)',
+    ),
+  );
+});

@@ -260,6 +260,77 @@ export function extractSharedConversationFromDom(
   return null;
 }
 
+function pickGenuiImageUrl(safeUrls) {
+  if (!Array.isArray(safeUrls)) return null;
+  const httpUrls = safeUrls
+    .map((entry) => (typeof entry === "string" ? entry : entry?.url))
+    .filter((u) => typeof u === "string" && /^https?:\/\//i.test(u));
+
+  return (
+    httpUrls.find((u) => /[?&]purpose=inline\b/i.test(u)) ||
+    httpUrls.find((u) => /[?&]purpose=fullsize\b/i.test(u)) ||
+    httpUrls.find((u) => /^https:\/\/images\.openai\.com\//i.test(u)) ||
+    httpUrls.find((u) => /\.(?:png|jpe?g|webp|gif|svg)(?:[?#]|$)/i.test(u)) ||
+    null
+  );
+}
+
+/**
+ * Resolve `<AsyncImage .../>` tags in a ChatGPT API text part using
+ * `message.metadata.genui_components` (`start_index` / `end_index` + `safe_urls`).
+ */
+export function resolveGenuiComponents(
+  partText,
+  genuiComponents,
+  includeImages = true,
+) {
+  if (
+    typeof partText !== "string" ||
+    !Array.isArray(genuiComponents) ||
+    genuiComponents.length === 0
+  ) {
+    return partText;
+  }
+
+  const replacements = genuiComponents
+    .filter(
+      (comp) =>
+        comp?.type === "async_image" &&
+        Number.isInteger(comp.start_index) &&
+        Number.isInteger(comp.end_index) &&
+        comp.start_index >= 0 &&
+        comp.end_index > comp.start_index &&
+        comp.end_index <= partText.length,
+    )
+    .sort((a, b) => b.start_index - a.start_index);
+
+  let out = partText;
+  for (const comp of replacements) {
+    const slice = out.slice(comp.start_index, comp.end_index);
+    if (!slice.toLowerCase().startsWith("<asyncimage")) continue;
+
+    let replacement = "";
+    if (includeImages) {
+      const altMatch =
+        slice.match(/\balt="([^"]*)"/i) ||
+        slice.match(/\bquery="([^"]*)"/i) ||
+        slice.match(/\bcaption="([^"]*)"/i);
+      const rawAlt = altMatch ? altMatch[1] : "Image";
+      const alt = rawAlt
+        .replace(/\\/g, "\\\\")
+        .replace(/\[/g, "\\[")
+        .replace(/\]/g, "\\]");
+      const imageUrl = pickGenuiImageUrl(comp.safe_urls);
+      replacement = imageUrl ? `![${alt}](${imageUrl})` : `[Image: ${rawAlt}]`;
+    }
+
+    out =
+      out.slice(0, comp.start_index) + replacement + out.slice(comp.end_index);
+  }
+
+  return out;
+}
+
 function cleanApiPartText(partText) {
   return partText
     .replace(/\u{E0000}[\u{E0000}-\u{E007F}]*/gu, "")
@@ -373,7 +444,15 @@ export function linearizeMessagesArray(apiMessages, includeImages) {
             continue;
           }
         }
-        const text = partText ? cleanApiPartText(partText) : "";
+        const resolvedPart =
+          partText && !isThoughtPart
+            ? resolveGenuiComponents(
+                partText,
+                msg?.metadata?.genui_components,
+                includeImages,
+              )
+            : partText;
+        const text = resolvedPart ? cleanApiPartText(resolvedPart) : "";
         if (text) {
           segments.push({
             type: isThoughtPart ? "thought" : "text",
@@ -584,7 +663,14 @@ export function linearize(mapping, includeImages, currentNodeId) {
         }
 
         if (partText && role !== "tool") {
-          const text = partText
+          const resolvedPart = !isThoughtPart
+            ? resolveGenuiComponents(
+                partText,
+                msg?.metadata?.genui_components,
+                includeImages,
+              )
+            : partText;
+          const text = resolvedPart
             .replace(/\u{E0000}[\u{E0000}-\u{E007F}]*/gu, "")
             .replace(/citeturn\d+\w*/g, "")
             .trim();
