@@ -32,23 +32,34 @@
           </div>
 
           <div class="header-toolbar">
-            <div class="format-control-group">
-              <select
-                id="format-tabs"
-                class="transfer-select"
-                aria-label="Preview & Export Format"
-                data-tooltip="Switch format (1-9)"
+            <div class="format-stack">
+              <div class="format-control-group">
+                <select
+                  id="format-tabs"
+                  class="transfer-select"
+                  aria-label="Preview & Export Format"
+                  data-tooltip="Switch format (1-9)"
+                >
+                  <option value="html-render">HTML Live</option>
+                  <option value="html-source">HTML Code</option>
+                  <option value="markdown">Markdown</option>
+                  <option value="text">Plain Text</option>
+                  <option value="json">JSON</option>
+                  <option value="openwebui">Open-WebUI JSON</option>
+                  <option value="doc">Word (.doc)</option>
+                  <option value="png">Image (.png)</option>
+                  <option value="pdf">PDF (.pdf)</option>
+                </select>
+              </div>
+
+              <label
+                id="export-light-mode-row"
+                class="checkbox-label export-light-mode-label hidden"
+                for="export-light-mode-checkbox"
               >
-                <option value="html-render">HTML Live</option>
-                <option value="html-source">HTML Code</option>
-                <option value="markdown">Markdown</option>
-                <option value="text">Plain Text</option>
-                <option value="json">JSON</option>
-                <option value="openwebui">Open-WebUI JSON</option>
-                <option value="doc">Word (.doc)</option>
-                <option value="png">Image (.png)</option>
-                <option value="pdf">PDF (.pdf)</option>
-              </select>
+                <input type="checkbox" id="export-light-mode-checkbox" />
+                <span data-i18n="exportLightMode">Export Light Mode</span>
+              </label>
             </div>
 
             <div class="options-menu-group">

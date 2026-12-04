@@ -437,6 +437,10 @@
     "message": "印刷 / PDF保存",
     "description": "Print or save PDF button label"
   },
+  "exportLightMode": {
+    "message": "ライトモードでエクスポート",
+    "description": "Light mode checkbox label for PDF export"
+  },
   "copyCode": {
     "message": "コードをコピー",
     "description": "Copy code button label"

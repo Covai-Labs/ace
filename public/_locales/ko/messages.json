@@ -437,6 +437,10 @@
     "message": "인쇄 / PDF로 저장",
     "description": "Print or save PDF button label"
   },
+  "exportLightMode": {
+    "message": "라이트 모드로 내보내기",
+    "description": "Light mode checkbox label for PDF export"
+  },
   "copyCode": {
     "message": "코드 복사",
     "description": "Copy code button label"

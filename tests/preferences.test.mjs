@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  DEFAULT_EXPORT_LIGHT_MODE,
   DEFAULT_INCLUDE_ATTRIBUTION,
   DEFAULT_INCLUDE_THINKING,
   DEFAULT_INCLUDE_ATTACHMENTS,
@@ -25,6 +26,7 @@ test('getExportOptions returns defaults when storage is empty or throws', async 
   assert.equal(options.includeThinking, DEFAULT_INCLUDE_THINKING);
   assert.equal(options.includeAttachments, DEFAULT_INCLUDE_ATTACHMENTS);
   assert.equal(options.messageNumbering, DEFAULT_MESSAGE_NUMBERING);
+  assert.equal(options.exportLightMode, DEFAULT_EXPORT_LIGHT_MODE);
 });
 
 test('getExportOptions normalizes and respects stored values', async () => {
@@ -170,4 +172,29 @@ test('getExportOptions and applyExportOptionChanges handle includeLink (default 
   const current = { includeLink: true };
   assert.equal(applyExportOptionChanges(current, { includeLink: { newValue: false } }), true);
   assert.equal(current.includeLink, false);
+});
+
+test('getExportOptions and applyExportOptionChanges handle exportLightMode (default false)', async () => {
+  globalThis.chrome = {
+    storage: {
+      sync: {
+        get: async () => ({}),
+      },
+    },
+  };
+  assert.equal((await getExportOptions()).exportLightMode, false);
+
+  globalThis.chrome = {
+    storage: {
+      sync: {
+        get: async () => ({ exportLightMode: true }),
+      },
+    },
+  };
+  assert.equal((await getExportOptions()).exportLightMode, true);
+  assert.equal((await getExportOptions({ exportLightMode: false })).exportLightMode, false);
+
+  const current = { exportLightMode: false };
+  assert.equal(applyExportOptionChanges(current, { exportLightMode: { newValue: true } }), true);
+  assert.equal(current.exportLightMode, true);
 });

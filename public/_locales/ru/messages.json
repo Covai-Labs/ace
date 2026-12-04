@@ -437,6 +437,10 @@
     "message": "Печать / Сохранить в PDF",
     "description": "Print or save PDF button label"
   },
+  "exportLightMode": {
+    "message": "Экспорт в светлой теме",
+    "description": "Light mode checkbox label for PDF export"
+  },
   "copyCode": {
     "message": "Копировать код",
     "description": "Copy code button label"

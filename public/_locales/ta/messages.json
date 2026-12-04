@@ -437,6 +437,10 @@
     "message": "அச்சிடு / PDF சேமி",
     "description": "Print or save PDF button label"
   },
+  "exportLightMode": {
+    "message": "ஒளி பயன்முறையில் ஏற்றுமதி",
+    "description": "Light mode checkbox label for PDF export"
+  },
   "copyCode": {
     "message": "குறியீட்டை நகலெடு",
     "description": "Copy code button label"

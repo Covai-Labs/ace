@@ -612,3 +612,57 @@ test('HTML formatter includes print media styles with @page background and align
     'export-footer in print styles should have 1.5rem horizontal padding and border-box sizing',
   );
 });
+
+test('HTML formatter scopes the light print palette behind data-export-light-mode', async () => {
+  const { HtmlFormatter } = await importFormatter();
+  const formatter = new HtmlFormatter();
+
+  const output = formatter.format({
+    title: 'Light print test',
+    messages: [{ role: 'User', content: 'Testing light print styles' }],
+  });
+
+  assert.ok(
+    output.includes(':root[data-export-light-mode]'),
+    'Light print overrides should be scoped to the data-export-light-mode attribute',
+  );
+  assert.match(
+    output,
+    /:root\[data-export-light-mode\]\s*\{[^}]*--bg-card:\s*#ffffff[^}]*--bg-bubble-user:\s*#e2e8f0[^}]*--text-primary:\s*#0f172a[^}]*--code-bg:\s*#f1f5f9[^}]*--code-text:\s*#1f2328/s,
+    'Light palette should keep a subtle user bubble shade and a light code background',
+  );
+  assert.match(
+    output,
+    /:root\[data-export-light-mode\]\s+\.message-card\.role-user\s*\{[^}]*background-color:\s*var\(--bg-bubble-user\)\s*!important/s,
+    'User message bubbles must keep their light theme shading',
+  );
+  assert.doesNotMatch(
+    output,
+    /:root\[data-export-light-mode\]\s+\.message-card\.role-user,\s*:root\[data-export-light-mode\]\s+\.message-card\.role-assistant\s*\{[^}]*#ffffff/s,
+    'Light mode must not flatten user and assistant bubbles to plain white',
+  );
+  assert.match(
+    output,
+    /:root\[data-export-light-mode\]\s+code\[class\*='language-'\][\s\S]*?background-color:\s*transparent\s*!important/,
+    'The bundled dark Prism background must be neutralized for light mode code blocks',
+  );
+  assert.ok(
+    output.includes('id="export-light-mode-print-style"'),
+    'Light Prism token palette should be injected after the bundled Prism stylesheet',
+  );
+  assert.match(
+    output,
+    /:root\[data-export-light-mode\]\s+\.token\.keyword\s*\{[^}]*color:\s*#7c3aed/s,
+    'Light mode keyword tokens should use a high-contrast light-palette color',
+  );
+  assert.match(
+    output,
+    /:root\[data-export-light-mode\]\s+\.token\.string[\s\S]*?color:\s*#0f766e/,
+    'Light mode string tokens should be distinct from keywords',
+  );
+  assert.match(
+    output,
+    /:root\[data-export-light-mode\][\s\S]*?print-color-adjust:\s*exact\s*!important/,
+    'Light mode should force exact color printing',
+  );
+});

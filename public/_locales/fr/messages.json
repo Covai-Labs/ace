@@ -437,6 +437,10 @@
     "message": "Imprimer / Enregistrer en PDF",
     "description": "Print or save PDF button label"
   },
+  "exportLightMode": {
+    "message": "Exporter en mode clair",
+    "description": "Light mode checkbox label for PDF export"
+  },
   "copyCode": {
     "message": "Copier le code",
     "description": "Copy code button label"
