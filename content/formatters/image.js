@@ -469,7 +469,6 @@ export class ImageFormatter extends ExportFormatter {
         .ai-exporter-png-container ul.task-list { list-style: none; padding-left: 0; }
         .ai-exporter-png-container .task-list-item { list-style: none; display: flex; align-items: baseline; gap: 6px; margin: 4px 0; }
         .ai-exporter-png-container .task-checkbox { accent-color: ${palette.accent}; width: 14px; height: 14px; margin: 0; }
-        ${DIL_STYLES}
       </style>
 
       <!-- Header -->
@@ -508,6 +507,10 @@ export class ImageFormatter extends ExportFormatter {
           : ''
       }
     `;
+
+    const dilStyle = document.createElement('style');
+    dilStyle.textContent = DIL_STYLES;
+    container.prepend(dilStyle);
 
     return container;
   }
