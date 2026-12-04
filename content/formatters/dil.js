@@ -1053,27 +1053,32 @@ function findTagOpenEnd(str, startIdx) {
 
 function findMatchingCloseTag(str, tagName, searchStart) {
   const lowerTag = tagName.toLowerCase();
-  const tagRe = new RegExp(`<(\\/)?(${tagName})(?=[\\s>/])`, 'gi');
-  tagRe.lastIndex = searchStart;
   let depth = 1;
-  let match;
+  let i = searchStart;
 
-  while ((match = tagRe.exec(str)) !== null) {
+  while (i < str.length) {
+    const lt = str.indexOf('<', i);
+    if (lt === -1) break;
+    const match = str.slice(lt).match(/^<(\/)?([a-zA-Z][a-zA-Z0-9-]*)(?=[\s>/])/);
+    if (!match || match[2].toLowerCase() !== lowerTag) {
+      i = lt + 1;
+      continue;
+    }
     const isClosing = Boolean(match[1]);
-    const openEnd = findTagOpenEnd(str, match.index + match[0].length);
+    const openEnd = findTagOpenEnd(str, lt + match[0].length);
     if (!openEnd) break;
     if (isClosing) {
       depth--;
       if (depth === 0) {
         return {
-          innerEnd: match.index,
+          innerEnd: lt,
           outerEnd: openEnd.endIdx + 1,
         };
       }
-    } else if (!openEnd.selfClosing && match[2].toLowerCase() === lowerTag) {
+    } else if (!openEnd.selfClosing) {
       depth++;
     }
-    tagRe.lastIndex = openEnd.endIdx + 1;
+    i = openEnd.endIdx + 1;
   }
   return null;
 }
@@ -1330,13 +1335,21 @@ function renderDilChildren(innerRaw, scope, renderMarkdownFn, renderInlineFn, re
 }
 
 let dilPlaceholderCounter = 0;
+let dilRenderSeq = 0;
+
+function createDilRenderToken() {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID().slice(0, 8);
+  }
+  return `${Date.now().toString(36)}_${++dilRenderSeq}`;
+}
 
 function extractDilBlocks(
   input,
   scope,
   renderMarkdownFn,
   renderInlineFn,
-  renderToken = Math.random().toString(36).slice(2, 8),
+  renderToken = createDilRenderToken(),
 ) {
   const placeholders = new Map();
   let out = '';
