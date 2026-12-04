@@ -881,23 +881,6 @@ html[data-theme='dark'] .png-warning-banner {
   cursor: pointer;
 }
 
-/* Print light-mode toggle sits under the format selector, with high-contrast UI tokens */
-.export-light-mode-label {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 4px 8px;
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  background-color: var(--secondary-bg);
-  color: var(--text-primary);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-
-.export-light-mode-label input[type='checkbox'] {
-  border: 1px solid var(--border-color);
-}
-
 .hidden {
   display: none !important;
 }

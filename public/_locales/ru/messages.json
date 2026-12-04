@@ -211,6 +211,18 @@
     "message": "Управляет цветовой схемой всплывающего окна, страницы настроек и окна предпросмотра.",
     "description": "Help text for theme setting"
   },
+  "exportThemeLabel": {
+    "message": "Тема экспорта",
+    "description": "Label for export theme dropdown"
+  },
+  "exportThemeHelp": {
+    "message": "Цветовая тема для экспортируемых файлов HTML, PDF и PNG.",
+    "description": "Help text for export theme setting"
+  },
+  "exportThemeSame": {
+    "message": "Как у расширения",
+    "description": "Export theme option following the UI theme"
+  },
   "languageSectionTitle": {
     "message": "Язык",
     "description": "Title for language section"
@@ -436,10 +448,6 @@
   "printSavePdf": {
     "message": "Печать / Сохранить в PDF",
     "description": "Print or save PDF button label"
-  },
-  "exportLightMode": {
-    "message": "Экспорт в светлой теме",
-    "description": "Light mode checkbox label for PDF export"
   },
   "copyCode": {
     "message": "Копировать код",

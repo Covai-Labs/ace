@@ -20,7 +20,11 @@ import {
   DEFAULT_FILENAME_TEMPLATE,
 } from '../../content/utils/filename.js';
 import { buildPlatformSupportIssueUrl } from '../../content/utils/feedback.js';
-import { getExportOptions, applyExportOptionChanges } from '../../content/utils/preferences.js';
+import {
+  getExportOptions,
+  applyExportOptionChanges,
+  resolveExportTheme,
+} from '../../content/utils/preferences.js';
 import {
   initTooltips,
   registerShortcutHandler,
@@ -82,8 +86,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   const pngWarningBanner = document.getElementById('png-warning-banner');
   const pngQualityCheckbox = document.getElementById('png-quality-checkbox');
   const pngSplitCheckbox = document.getElementById('png-split-checkbox');
-  const exportLightModeRow = document.getElementById('export-light-mode-row');
-  const exportLightModeCheckbox = document.getElementById('export-light-mode-checkbox');
   const includeImagesCheckbox = document.getElementById('include-images-checkbox');
   const includeAttachmentsCheckbox = document.getElementById('include-attachments-checkbox');
   const includeThinkingCheckbox = document.getElementById('include-thinking-checkbox');
@@ -178,25 +180,26 @@ document.addEventListener('DOMContentLoaded', async () => {
   const transferTargetSelect = document.getElementById('transfer-target-select');
 
   let exportOptions = await getExportOptions();
-  let currentSyncTheme = exportOptions.theme;
-  applyTheme(currentSyncTheme, document);
+  let uiTheme = exportOptions.uiTheme;
+  let currentExportTheme = exportOptions.theme;
+  applyTheme(uiTheme, document);
 
   const normalizeThemeForDropdown = (theme) => {
     if (theme === 'dark') return 'modern-dark';
     if (theme === 'light') return 'modern-light';
-    return theme || 'system';
+    return theme || 'same';
   };
 
   const previewThemeSelect = document.getElementById('preview-theme-select');
   if (previewThemeSelect) {
-    previewThemeSelect.value = normalizeThemeForDropdown(currentSyncTheme);
+    previewThemeSelect.value = normalizeThemeForDropdown(exportOptions.exportTheme);
     previewThemeSelect.addEventListener('change', () => {
       const selected = previewThemeSelect.value;
-      currentSyncTheme = selected;
-      exportOptions.theme = selected;
-      chrome.storage.sync.set({ theme: selected });
-      applyTheme(selected, document);
-      syncThemeToIframe(selected);
+      exportOptions.exportTheme = selected;
+      currentExportTheme = resolveExportTheme(selected, uiTheme);
+      exportOptions.theme = currentExportTheme;
+      chrome.storage.sync.set({ exportTheme: selected });
+      syncThemeToIframe(currentExportTheme);
       invalidatePngCache();
       recalculateContent();
     });
@@ -214,42 +217,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (includeTimestampsCheckbox) {
     includeTimestampsCheckbox.checked = exportOptions.includeTimestamps === true;
   }
-  if (exportLightModeCheckbox) {
-    exportLightModeCheckbox.checked = exportOptions.exportLightMode === true;
-  }
 
   let currentActiveTab = 'html-render';
 
-  const isExportLightModeEnabled = () =>
-    Boolean(
-      exportLightModeCheckbox ? exportLightModeCheckbox.checked : exportOptions.exportLightMode,
-    );
-
-  const applyExportLightMode = (doc) => {
-    if (!doc || !doc.documentElement) return;
-    // Light mode is a PDF-only workflow: PNG and HTML Live keep the normal theme.
-    if (currentActiveTab === 'pdf' && isExportLightModeEnabled()) {
-      doc.documentElement.setAttribute('data-export-light-mode', '');
-    } else {
-      doc.documentElement.removeAttribute('data-export-light-mode');
-    }
-  };
-
-  const syncExportLightModeToIframe = () => {
-    try {
-      const doc =
-        previewRendered?.contentDocument ||
-        (previewRendered?.contentWindow && previewRendered.contentWindow.document);
-      applyExportLightMode(doc);
-    } catch {
-      // Ignore iframe DOM access error
-    }
-  };
-
   const syncThemeToIframe = (theme) => {
+    const resolved = theme || currentExportTheme;
     try {
       if (previewRendered && previewRendered.contentWindow) {
-        previewRendered.contentWindow.postMessage({ action: 'setTheme', theme }, '*');
+        previewRendered.contentWindow.postMessage({ action: 'setTheme', theme: resolved }, '*');
       }
     } catch {
       // Ignore iframe postMessage error
@@ -260,15 +235,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         (previewRendered.contentWindow && previewRendered.contentWindow.document);
       if (!doc || !doc.documentElement) return;
       const themeDropdown = doc.getElementById('theme-select-dropdown');
-      if (theme && theme !== 'system') {
-        doc.documentElement.setAttribute('data-theme', theme);
-        if (themeDropdown) themeDropdown.value = theme;
+      if (resolved && resolved !== 'system') {
+        doc.documentElement.setAttribute('data-theme', resolved);
+        if (themeDropdown) themeDropdown.value = resolved;
       } else {
         const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        doc.documentElement.setAttribute('data-theme', isDark ? 'modern-dark' : 'modern-light');
-        if (themeDropdown) themeDropdown.value = isDark ? 'modern-dark' : 'modern-light';
+        const fallback = isDark ? 'modern-dark' : 'modern-light';
+        doc.documentElement.setAttribute('data-theme', fallback);
+        if (themeDropdown) themeDropdown.value = fallback;
       }
-      applyExportLightMode(doc);
     } catch {
       // Ignore iframe DOM access error
     }
@@ -277,12 +252,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener((changes, areaName) => {
       if (areaName === 'sync' && applyExportOptionChanges(exportOptions, changes)) {
-        if (changes.theme) {
-          currentSyncTheme = exportOptions.theme;
+        if (changes.theme || changes.exportTheme) {
+          uiTheme = exportOptions.uiTheme;
+          currentExportTheme = exportOptions.theme;
+          applyTheme(uiTheme, document);
           if (previewThemeSelect)
-            previewThemeSelect.value = normalizeThemeForDropdown(currentSyncTheme);
-          applyTheme(currentSyncTheme, document);
-          syncThemeToIframe(currentSyncTheme);
+            previewThemeSelect.value = normalizeThemeForDropdown(exportOptions.exportTheme);
+          syncThemeToIframe(currentExportTheme);
         }
         if (changes.messageNumbering && previewNumberingSelect) {
           previewNumberingSelect.value = exportOptions.messageNumbering;
@@ -303,10 +279,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (changes.pageBreakPerPrompt) {
           const pbEl = document.getElementById('page-break-prompt-checkbox');
           if (pbEl) pbEl.checked = exportOptions.pageBreakPerPrompt === true;
-        }
-        if (changes.exportLightMode && exportLightModeCheckbox) {
-          exportLightModeCheckbox.checked = exportOptions.exportLightMode === true;
-          syncExportLightModeToIframe();
         }
         invalidatePngCache();
         recalculateContent();
@@ -401,7 +373,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
 
   previewRendered.addEventListener('load', () => {
-    syncThemeToIframe(currentSyncTheme);
+    syncThemeToIframe(currentExportTheme);
     syncIframeDocTitle();
     try {
       const doc =
@@ -689,9 +661,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     htmlContent = htmlFormatter.format(activeConv, {
       ...exportOptions,
-      theme: currentSyncTheme,
+      theme: currentExportTheme,
       includeToc: shouldIncludeToc,
-      exportLightMode: Boolean(exportLightModeCheckbox && exportLightModeCheckbox.checked),
     });
     markdownContent = markdownFormatter.format(activeConv, {
       ...exportOptions,
@@ -795,17 +766,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       recalculateContent();
     });
   }
-  if (exportLightModeCheckbox) {
-    exportLightModeCheckbox.addEventListener('change', () => {
-      exportOptions.exportLightMode = exportLightModeCheckbox.checked;
-      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
-        chrome.storage.sync.set({ exportLightMode: exportLightModeCheckbox.checked });
-      }
-      recalculateContent();
-      syncExportLightModeToIframe();
-    });
-  }
-
   const printIframe = () => {
     if (!previewRendered) return;
     const cleanTitle = getCleanPdfTitle();
@@ -817,13 +777,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (doc) {
         doc.title = cleanTitle;
         if (doc.documentElement) {
-          if (currentSyncTheme && currentSyncTheme !== 'system') {
-            doc.documentElement.setAttribute('data-theme', currentSyncTheme);
-          } else {
-            const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-            doc.documentElement.setAttribute('data-theme', isDark ? 'modern-dark' : 'modern-light');
-          }
-          applyExportLightMode(doc);
+          doc.documentElement.setAttribute('data-theme', currentExportTheme);
           let printStyle = doc.getElementById('print-custom-style');
           if (!printStyle) {
             printStyle = doc.createElement('style');
@@ -949,7 +903,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const switchTab = (tabName) => {
     currentActiveTab = tabName;
-    syncExportLightModeToIframe();
     syncUrlFormat(tabName);
     if (formatTabsContainer && formatTabsContainer.tagName === 'SELECT') {
       formatTabsContainer.value = tabName;
@@ -983,9 +936,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (printHint) {
         printHint.classList.toggle('hidden', tabName !== 'pdf');
       }
-    }
-    if (exportLightModeRow) {
-      exportLightModeRow.classList.toggle('hidden', tabName !== 'pdf');
     }
 
     // Contextual copy button: hide on png, pdf, and doc; show on text code/markup formats
@@ -1083,7 +1033,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   previewRendered.addEventListener('load', () => {
-    syncThemeToIframe(currentSyncTheme);
+    syncThemeToIframe(currentExportTheme);
     syncIframeDocTitle();
   });
 
@@ -1096,8 +1046,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       'previewTitle',
       'previewFilename',
       'previewFormat',
-      'previewTheme',
-      'previewExportLightMode',
       'autoPrint',
       'autoDownloadPng',
       'highQualityPng',
@@ -1106,39 +1054,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       'includeThinking',
     ]);
 
-    if (data.previewTheme && (!currentSyncTheme || currentSyncTheme === 'system')) {
-      currentSyncTheme = data.previewTheme;
-      exportOptions.theme = currentSyncTheme;
-      if (previewThemeSelect) {
-        previewThemeSelect.value = normalizeThemeForDropdown(currentSyncTheme);
-      }
-      applyTheme(currentSyncTheme, document);
-      syncThemeToIframe(currentSyncTheme);
-    }
-
     conversation = data.previewConversation || null;
     title = data.previewTitle || 'Untitled Chat';
     previewFilename = data.previewFilename || null;
     initialFormat = data.previewFormat || 'markdown';
     const autoPrint = data.autoPrint || false;
     const autoDownloadPng = data.autoDownloadPng || false;
-
-    if (data.previewExportLightMode !== undefined) {
-      // Honor the launch hint only for PDF previews; other formats follow the synced preference.
-      if (initialFormat === 'pdf') {
-        exportOptions.exportLightMode = data.previewExportLightMode === true;
-        if (exportLightModeCheckbox) {
-          exportLightModeCheckbox.checked = exportOptions.exportLightMode;
-        }
-      }
-      // Consume the launch hint so later previews (e.g. from background commands)
-      // never pick up a value left over from a previous export.
-      try {
-        await chrome.storage.local.remove('previewExportLightMode');
-      } catch {
-        // Ignore cleanup errors
-      }
-    }
 
     if (conversation && Array.isArray(conversation.messages)) {
       selectedIndices = new Set(conversation.messages.map((_, i) => i));
@@ -1300,9 +1221,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       const initialIncludeToc = Boolean(includeTocCheckbox && includeTocCheckbox.checked);
       htmlContent = htmlFormatter.format(initialConv, {
         ...exportOptions,
-        theme: currentSyncTheme,
+        theme: currentExportTheme,
         includeToc: initialIncludeToc,
-        exportLightMode: Boolean(exportLightModeCheckbox && exportLightModeCheckbox.checked),
       });
       markdownContent = markdownFormatter.format(initialConv, {
         ...exportOptions,
@@ -1455,7 +1375,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const getActiveTheme = () => {
       if (previewThemeSelect && previewThemeSelect.value) {
-        return previewThemeSelect.value;
+        return previewThemeSelect.value === 'same' ? currentExportTheme : previewThemeSelect.value;
       }
       try {
         const doc =
@@ -1468,7 +1388,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       } catch {
         // Ignore cross-origin error
       }
-      return currentSyncTheme || 'system';
+      return currentExportTheme;
     };
 
     if (activeExtension === 'png') {

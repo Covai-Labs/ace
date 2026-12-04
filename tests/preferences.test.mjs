@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  DEFAULT_EXPORT_LIGHT_MODE,
+  DEFAULT_EXPORT_THEME,
   DEFAULT_INCLUDE_ATTRIBUTION,
   DEFAULT_INCLUDE_THINKING,
   DEFAULT_INCLUDE_ATTACHMENTS,
@@ -9,6 +9,7 @@ import {
   DEFAULT_THEME,
   getExportOptions,
   applyExportOptionChanges,
+  resolveExportTheme,
 } from '../content/utils/preferences.js';
 
 test('getExportOptions returns defaults when storage is empty or throws', async () => {
@@ -21,12 +22,13 @@ test('getExportOptions returns defaults when storage is empty or throws', async 
   };
 
   const options = await getExportOptions();
-  assert.equal(options.theme, DEFAULT_THEME);
+  assert.equal(options.uiTheme, DEFAULT_THEME);
+  assert.equal(options.exportTheme, DEFAULT_EXPORT_THEME);
+  assert.equal(options.theme, 'modern-light');
   assert.equal(options.includeAttribution, DEFAULT_INCLUDE_ATTRIBUTION);
   assert.equal(options.includeThinking, DEFAULT_INCLUDE_THINKING);
   assert.equal(options.includeAttachments, DEFAULT_INCLUDE_ATTACHMENTS);
   assert.equal(options.messageNumbering, DEFAULT_MESSAGE_NUMBERING);
-  assert.equal(options.exportLightMode, DEFAULT_EXPORT_LIGHT_MODE);
 });
 
 test('getExportOptions normalizes and respects stored values', async () => {
@@ -43,7 +45,9 @@ test('getExportOptions normalizes and respects stored values', async () => {
   };
 
   const options = await getExportOptions();
-  assert.equal(options.theme, 'dark');
+  assert.equal(options.uiTheme, 'dark');
+  assert.equal(options.exportTheme, 'same');
+  assert.equal(options.theme, 'modern-dark');
   assert.equal(options.includeAttribution, false);
   assert.equal(options.messageNumbering, 'per-turn');
 });
@@ -86,7 +90,7 @@ test('getExportOptions ignores undefined overrides but preserves explicit non-un
     customNull: null,
     customFalse: false,
   });
-  assert.equal(optionsWithUndefined.theme, 'dark');
+  assert.equal(optionsWithUndefined.theme, 'modern-dark');
   assert.equal(optionsWithUndefined.includeAttribution, true);
   assert.equal(optionsWithUndefined.messageNumbering, 'per-message');
   assert.equal(optionsWithUndefined.customNull, null);
@@ -174,7 +178,7 @@ test('getExportOptions and applyExportOptionChanges handle includeLink (default 
   assert.equal(current.includeLink, false);
 });
 
-test('getExportOptions and applyExportOptionChanges handle exportLightMode (default false)', async () => {
+test('export theme defaults to same-as-ui and resolves to a concrete theme', async () => {
   globalThis.chrome = {
     storage: {
       sync: {
@@ -182,19 +186,65 @@ test('getExportOptions and applyExportOptionChanges handle exportLightMode (defa
       },
     },
   };
-  assert.equal((await getExportOptions()).exportLightMode, false);
+  const defaults = await getExportOptions();
+  assert.equal(defaults.exportTheme, DEFAULT_EXPORT_THEME);
+  assert.equal(defaults.theme, 'modern-light');
 
   globalThis.chrome = {
     storage: {
       sync: {
-        get: async () => ({ exportLightMode: true }),
+        get: async () => ({ theme: 'modern-dark', exportTheme: 'same' }),
       },
     },
   };
-  assert.equal((await getExportOptions()).exportLightMode, true);
-  assert.equal((await getExportOptions({ exportLightMode: false })).exportLightMode, false);
+  const followsUi = await getExportOptions();
+  assert.equal(followsUi.exportTheme, 'same');
+  assert.equal(followsUi.theme, 'modern-dark');
 
-  const current = { exportLightMode: false };
-  assert.equal(applyExportOptionChanges(current, { exportLightMode: { newValue: true } }), true);
-  assert.equal(current.exportLightMode, true);
+  globalThis.chrome = {
+    storage: {
+      sync: {
+        get: async () => ({ theme: 'modern-dark', exportTheme: 'github-light' }),
+      },
+    },
+  };
+  const explicit = await getExportOptions();
+  assert.equal(explicit.exportTheme, 'github-light');
+  assert.equal(explicit.theme, 'github-light');
+
+  assert.equal(
+    (await getExportOptions({ exportTheme: 'solarized-light' })).theme,
+    'solarized-light',
+  );
+});
+
+test('resolveExportTheme follows the UI theme and system preference', () => {
+  assert.equal(resolveExportTheme('same', 'modern-dark'), 'modern-dark');
+  assert.equal(resolveExportTheme('same', 'light'), 'modern-light');
+  assert.equal(resolveExportTheme('same', 'system', true), 'modern-dark');
+  assert.equal(resolveExportTheme('same', 'system', false), 'modern-light');
+  assert.equal(resolveExportTheme('dracula', 'modern-light'), 'dracula');
+  assert.equal(resolveExportTheme(undefined, 'github-dark'), 'github-dark');
+});
+
+test('applyExportOptionChanges recomputes the resolved theme when either theme changes', () => {
+  const current = { theme: 'modern-dark', uiTheme: 'modern-dark', exportTheme: 'same' };
+
+  assert.equal(
+    applyExportOptionChanges(current, { exportTheme: { newValue: 'github-light' } }),
+    true,
+  );
+  assert.equal(current.exportTheme, 'github-light');
+  assert.equal(current.theme, 'github-light');
+
+  assert.equal(
+    applyExportOptionChanges(current, {
+      exportTheme: { newValue: 'same' },
+      theme: { newValue: 'solarized-dark' },
+    }),
+    true,
+  );
+  assert.equal(current.exportTheme, 'same');
+  assert.equal(current.uiTheme, 'solarized-dark');
+  assert.equal(current.theme, 'solarized-dark');
 });

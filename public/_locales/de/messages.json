@@ -211,6 +211,18 @@
     "message": "Steuert das Farbdesign für Popup, Optionen und Vorschaufenster.",
     "description": "Help text for theme setting"
   },
+  "exportThemeLabel": {
+    "message": "Export-Design",
+    "description": "Label for export theme dropdown"
+  },
+  "exportThemeHelp": {
+    "message": "Steuert das Farbschema für exportierte HTML-, PDF- und PNG-Dateien.",
+    "description": "Help text for export theme setting"
+  },
+  "exportThemeSame": {
+    "message": "Wie das Erweiterungsdesign",
+    "description": "Export theme option following the UI theme"
+  },
   "languageSectionTitle": {
     "message": "Sprache",
     "description": "Title for language section"
@@ -436,10 +448,6 @@
   "printSavePdf": {
     "message": "Drucken / Als PDF speichern",
     "description": "Print or save PDF button label"
-  },
-  "exportLightMode": {
-    "message": "Im hellen Modus exportieren",
-    "description": "Light mode checkbox label for PDF export"
   },
   "copyCode": {
     "message": "Code kopieren",

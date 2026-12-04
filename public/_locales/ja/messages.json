@@ -211,6 +211,18 @@
     "message": "ポップアップ、設定画面、プレビュー画面の配色テーマを設定します。",
     "description": "Help text for theme setting"
   },
+  "exportThemeLabel": {
+    "message": "エクスポートテーマ",
+    "description": "Label for export theme dropdown"
+  },
+  "exportThemeHelp": {
+    "message": "エクスポートする HTML、PDF、PNG ファイルのカラーテーマを設定します。",
+    "description": "Help text for export theme setting"
+  },
+  "exportThemeSame": {
+    "message": "拡張機能のテーマと同じ",
+    "description": "Export theme option following the UI theme"
+  },
   "languageSectionTitle": {
     "message": "言語",
     "description": "Title for language section"
@@ -436,10 +448,6 @@
   "printSavePdf": {
     "message": "印刷 / PDF保存",
     "description": "Print or save PDF button label"
-  },
-  "exportLightMode": {
-    "message": "ライトモードでエクスポート",
-    "description": "Light mode checkbox label for PDF export"
   },
   "copyCode": {
     "message": "コードをコピー",

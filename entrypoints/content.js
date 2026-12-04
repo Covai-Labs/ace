@@ -620,7 +620,6 @@ export default defineContentScript({
               const options = await getExportOptions({
                 highQuality: request.highQualityPng !== false,
                 splitLongPng: request.splitLongPng,
-                theme: request.theme,
                 includeThinking: request.includeThinking,
                 includeAttachments: request.includeAttachments,
                 includeTimestamps: request.includeTimestamps,
@@ -762,7 +761,6 @@ export default defineContentScript({
               }
               logger.debug('Parsed conversation with', conversation.messages.length, 'messages');
               const formatOptions = await getExportOptions({
-                theme: request.theme,
                 includeThinking: request.includeThinking,
                 includeAttachments: request.includeAttachments,
                 includeTimestamps: request.includeTimestamps,
