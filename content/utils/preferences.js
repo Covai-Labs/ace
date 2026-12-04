@@ -10,7 +10,7 @@ export const DEFAULT_PAGE_BREAK_PER_PROMPT = false;
 export const DEFAULT_SPLIT_LONG_PNG = true;
 export const DEFAULT_MESSAGE_NUMBERING = 'off';
 export const DEFAULT_THEME = 'system';
-export const DEFAULT_EXPORT_THEME = 'same';
+export const DEFAULT_EXPORT_THEME = 'modern-light';
 
 function systemPrefersDark() {
   try {

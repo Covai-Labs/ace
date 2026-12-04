@@ -239,12 +239,12 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (!doc || !doc.documentElement) return;
       const themeDropdown = doc.getElementById('theme-select-dropdown');
       if (resolved && resolved !== 'system') {
-        doc.documentElement.setAttribute('data-theme', resolved);
+        doc.documentElement.dataset.theme = resolved;
         if (themeDropdown) themeDropdown.value = resolved;
       } else {
         const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
         const fallback = isDark ? 'modern-dark' : 'modern-light';
-        doc.documentElement.setAttribute('data-theme', fallback);
+        doc.documentElement.dataset.theme = fallback;
         if (themeDropdown) themeDropdown.value = fallback;
       }
     } catch {
@@ -286,6 +286,23 @@ document.addEventListener('DOMContentLoaded', async () => {
         invalidatePngCache();
         recalculateContent();
       }
+    });
+  }
+
+  const systemColorScheme =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)')
+      : null;
+  if (systemColorScheme && typeof systemColorScheme.addEventListener === 'function') {
+    systemColorScheme.addEventListener('change', () => {
+      if (exportOptions.exportTheme !== 'same') return;
+      const resolved = resolveExportTheme('same', exportOptions.uiTheme);
+      if (resolved === currentExportTheme) return;
+      currentExportTheme = resolved;
+      exportOptions.theme = resolved;
+      syncThemeToIframe(resolved);
+      invalidatePngCache();
+      recalculateContent();
     });
   }
 
@@ -780,7 +797,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (doc) {
         doc.title = cleanTitle;
         if (doc.documentElement) {
-          doc.documentElement.setAttribute('data-theme', currentExportTheme);
+          doc.documentElement.dataset.theme = currentExportTheme;
           let printStyle = doc.getElementById('print-custom-style');
           if (!printStyle) {
             printStyle = doc.createElement('style');

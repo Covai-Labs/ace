@@ -46,8 +46,8 @@ test('getExportOptions normalizes and respects stored values', async () => {
 
   const options = await getExportOptions();
   assert.equal(options.uiTheme, 'dark');
-  assert.equal(options.exportTheme, 'same');
-  assert.equal(options.theme, 'modern-dark');
+  assert.equal(options.exportTheme, DEFAULT_EXPORT_THEME);
+  assert.equal(options.theme, 'modern-light');
   assert.equal(options.includeAttribution, false);
   assert.equal(options.messageNumbering, 'per-turn');
 });
@@ -90,7 +90,7 @@ test('getExportOptions ignores undefined overrides but preserves explicit non-un
     customNull: null,
     customFalse: false,
   });
-  assert.equal(optionsWithUndefined.theme, 'modern-dark');
+  assert.equal(optionsWithUndefined.theme, 'modern-light');
   assert.equal(optionsWithUndefined.includeAttribution, true);
   assert.equal(optionsWithUndefined.messageNumbering, 'per-message');
   assert.equal(optionsWithUndefined.customNull, null);
@@ -100,6 +100,8 @@ test('getExportOptions ignores undefined overrides but preserves explicit non-un
 test('applyExportOptionChanges updates options and returns true on changes', () => {
   const current = {
     theme: 'system',
+    uiTheme: 'system',
+    exportTheme: 'modern-light',
     includeAttribution: true,
     messageNumbering: 'off',
   };
@@ -108,7 +110,8 @@ test('applyExportOptionChanges updates options and returns true on changes', () 
     theme: { newValue: 'modern-dark' },
   });
   assert.equal(changedTheme, true);
-  assert.equal(current.theme, 'modern-dark');
+  assert.equal(current.uiTheme, 'modern-dark');
+  assert.equal(current.theme, 'modern-light');
 
   const changedAttribution = applyExportOptionChanges(current, {
     includeAttribution: { newValue: false },
@@ -178,7 +181,7 @@ test('getExportOptions and applyExportOptionChanges handle includeLink (default 
   assert.equal(current.includeLink, false);
 });
 
-test('export theme defaults to same-as-ui and resolves to a concrete theme', async () => {
+test('export theme defaults to light and can follow the UI theme', async () => {
   globalThis.chrome = {
     storage: {
       sync: {
@@ -224,7 +227,7 @@ test('resolveExportTheme follows the UI theme and system preference', () => {
   assert.equal(resolveExportTheme('same', 'system', true), 'modern-dark');
   assert.equal(resolveExportTheme('same', 'system', false), 'modern-light');
   assert.equal(resolveExportTheme('dracula', 'modern-light'), 'dracula');
-  assert.equal(resolveExportTheme(undefined, 'github-dark'), 'github-dark');
+  assert.equal(resolveExportTheme(undefined, 'github-dark'), 'modern-light');
 });
 
 test('applyExportOptionChanges recomputes the resolved theme when either theme changes', () => {

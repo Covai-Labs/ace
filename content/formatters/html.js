@@ -681,7 +681,7 @@ ${prismJs}
       border-bottom: 1px solid var(--border);
       font-family: 'Fira Code', monospace;
       font-size: 0.8rem;
-      color: #94a3b8;
+      color: var(--code-text);
     }
 
     .code-lang {
@@ -691,7 +691,7 @@ ${prismJs}
     .copy-code-btn {
       background: none;
       border: 1px solid var(--border);
-      color: #94a3b8;
+      color: var(--code-text);
       padding: 0.25rem 0.5rem;
       border-radius: 0.25rem;
       cursor: pointer;

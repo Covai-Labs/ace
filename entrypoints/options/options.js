@@ -16,6 +16,12 @@ function applyTheme(theme) {
   }
 }
 
+function normalizeExportThemeOption(value) {
+  if (!value || value === 'light') return 'modern-light';
+  if (value === 'dark') return 'modern-dark';
+  return value;
+}
+
 async function updatePermissionUi(permName, statusEl, toggleBtn) {
   if (!statusEl || !toggleBtn) return;
   const isGranted = await hasPermission(permName);
@@ -144,13 +150,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   applyTheme(activeTheme);
 
   if (exportThemeSelect) {
-    const storedExportTheme = stored.exportTheme || 'same';
-    exportThemeSelect.value =
-      storedExportTheme === 'light'
-        ? 'modern-light'
-        : storedExportTheme === 'dark'
-          ? 'modern-dark'
-          : storedExportTheme;
+    exportThemeSelect.value = normalizeExportThemeOption(stored.exportTheme);
   }
 
   const activeLanguage = stored.uiLanguage || 'auto';
@@ -566,13 +566,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           applyTheme(newTheme);
         }
         if (changes.exportTheme && exportThemeSelect) {
-          const newExportTheme = changes.exportTheme.newValue || 'same';
-          exportThemeSelect.value =
-            newExportTheme === 'light'
-              ? 'modern-light'
-              : newExportTheme === 'dark'
-                ? 'modern-dark'
-                : newExportTheme;
+          exportThemeSelect.value = normalizeExportThemeOption(changes.exportTheme.newValue);
         }
         if (changes.uiLanguage) {
           const newLang = changes.uiLanguage.newValue || 'auto';
