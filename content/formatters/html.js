@@ -1563,7 +1563,7 @@ function parseFenceOpen(trimmedLine) {
 function isFenceClose(trimmedLine, fenceChar, fenceLen) {
   if (!fenceChar || !trimmedLine.startsWith(fenceChar)) return false;
   let i = 0;
-  while (i < trimmedLine.length && trimmedLine[i] === fenceChar) i++;
+  while (i < trimmedLine.length && trimmedLine.charAt(i) === fenceChar) i++;
   return i === trimmedLine.length && i >= fenceLen;
 }
 
