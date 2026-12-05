@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.1](https://github.com/Covai-Labs/ace/compare/v1.29.0...v1.29.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **ci:** create OpenForge FRS release directly without non-existent list endpoint ([#247](https://github.com/Covai-Labs/ace/issues/247)) ([870e510](https://github.com/Covai-Labs/ace/commit/870e510fcfbc9623229d1606ce2185a1f304599a))
+
 ## [1.29.0](https://github.com/Covai-Labs/ace/compare/v1.28.0...v1.29.0) (2026-12-05)
 
 
