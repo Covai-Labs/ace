@@ -1539,6 +1539,82 @@ function renderTable(rows, mathBlockPlaceholders = null, referenceDefs = null) {
   return tableHtml;
 }
 
+/**
+ * Parse a Markdown fenced code block opener line (``` or ~~~, length >= 3).
+ * @param {string} trimmedLine
+ * @returns {{ char: string, length: number, lang: string } | null}
+ */
+function parseFenceOpen(trimmedLine) {
+  const match = trimmedLine.match(/^(`{3,}|~{3,})(.*)$/);
+  if (!match) return null;
+  const fence = match[1];
+  const rest = match[2];
+  if (fence[0] === '`' && rest.includes('`')) return null;
+  return { char: fence[0], length: fence.length, lang: rest.trim().toLowerCase() };
+}
+
+/**
+ * Check if a trimmed line closes an active fenced code block.
+ * @param {string} trimmedLine
+ * @param {string} fenceChar
+ * @param {number} fenceLen
+ * @returns {boolean}
+ */
+function isFenceClose(trimmedLine, fenceChar, fenceLen) {
+  if (!fenceChar || !trimmedLine.startsWith(fenceChar)) return false;
+  let i = 0;
+  while (i < trimmedLine.length && trimmedLine[i] === fenceChar) i++;
+  return i === trimmedLine.length && i >= fenceLen;
+}
+
+/**
+ * Replace fenced code blocks with placeholders while respecting fence char/length.
+ * @param {string} mdText
+ * @param {Array<{ id: string, content: string }>} codeBlockPlaceholders
+ * @returns {string}
+ */
+function protectFencedCodeBlocks(mdText, codeBlockPlaceholders) {
+  const lines = mdText.split(/\r?\n/);
+  const out = [];
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+  let fenceLines = [];
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (inFence) {
+      fenceLines.push(line);
+      if (isFenceClose(trimmed, fenceChar, fenceLen)) {
+        const id = `@@HTML_CODE_BLOCK_${codeBlockPlaceholders.length}@@`;
+        codeBlockPlaceholders.push({ id, content: fenceLines.join('\n') });
+        out.push(id);
+        inFence = false;
+        fenceLines = [];
+      }
+      continue;
+    }
+
+    const open = parseFenceOpen(trimmed);
+    if (open) {
+      inFence = true;
+      fenceChar = open.char;
+      fenceLen = open.length;
+      fenceLines = [line];
+    } else {
+      out.push(line);
+    }
+  }
+
+  if (inFence) {
+    const id = `@@HTML_CODE_BLOCK_${codeBlockPlaceholders.length}@@`;
+    codeBlockPlaceholders.push({ id, content: fenceLines.join('\n') });
+    out.push(id);
+  }
+
+  return out.join('\n');
+}
+
 export function markdownToHtml(mdText) {
   if (!mdText) return '';
 
@@ -1547,14 +1623,9 @@ export function markdownToHtml(mdText) {
     return `\n\n<details class="thinking-block"><summary class="thinking-summary"><svg class="thinking-icon" viewBox="0 0 24 24" width="14" height="14"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 14.5h-2v-2h2zm0-4h-2V7h2z"/></svg> Thinking Process</summary><div class="thinking-content">\n\n${thinkContent.trim()}\n\n</div>\n</details>\n\n`;
   });
 
-  // 1. Protect fenced code blocks (``` ... ``` or ~~~ ... ~~~)
+  // 1. Protect fenced code blocks (``` ... ``` or ~~~ ... ~~~, including 4+ char fences)
   const codeBlockPlaceholders = [];
-  let codeBlockCounter = 0;
-  mdText = mdText.replace(/(```[\s\S]*?```|~~~[\s\S]*?~~~)/g, (match) => {
-    const id = `@@HTML_CODE_BLOCK_${codeBlockCounter++}@@`;
-    codeBlockPlaceholders.push({ id, content: match });
-    return id;
-  });
+  mdText = protectFencedCodeBlocks(mdText, codeBlockPlaceholders);
 
   // 2. Protect inline code (`...`)
   const inlineCodePlaceholders = [];
@@ -1659,6 +1730,8 @@ export function markdownToHtml(mdText) {
   let inCodeBlock = false;
   let codeLines = [];
   let codeLang = '';
+  let codeFenceChar = '';
+  let codeFenceLen = 0;
 
   let inList = false;
   let listType = '';
@@ -1690,6 +1763,8 @@ export function markdownToHtml(mdText) {
       inCodeBlock = false;
       codeLines = [];
       codeLang = '';
+      codeFenceChar = '';
+      codeFenceLen = 0;
     }
 
     if (inList) {
@@ -1721,6 +1796,25 @@ export function markdownToHtml(mdText) {
     const line = lines[i];
     const trimmed = line.trim();
 
+    if (inCodeBlock) {
+      if (isFenceClose(trimmed, codeFenceChar, codeFenceLen)) {
+        closeAllBlocks();
+      } else {
+        codeLines.push(line);
+      }
+      continue;
+    }
+
+    const fenceOpen = parseFenceOpen(trimmed);
+    if (fenceOpen) {
+      closeAllBlocks();
+      inCodeBlock = true;
+      codeFenceChar = fenceOpen.char;
+      codeFenceLen = fenceOpen.length;
+      codeLang = fenceOpen.lang;
+      continue;
+    }
+
     if (
       trimmed.startsWith('<details class="thinking-block">') ||
       trimmed.startsWith('<summary class="thinking-summary">') ||
@@ -1736,22 +1830,6 @@ export function markdownToHtml(mdText) {
     if (mathBlockPlaceholders.has(trimmed)) {
       closeAllBlocks();
       html += `<p>${mathBlockPlaceholders.get(trimmed)}</p>\n`;
-      continue;
-    }
-
-    if (trimmed.startsWith('```')) {
-      if (inCodeBlock) {
-        closeAllBlocks();
-      } else {
-        closeAllBlocks();
-        inCodeBlock = true;
-        codeLang = trimmed.substring(3).trim().toLowerCase();
-      }
-      continue;
-    }
-
-    if (inCodeBlock) {
-      codeLines.push(line);
       continue;
     }
 
