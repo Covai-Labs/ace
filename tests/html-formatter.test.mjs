@@ -682,6 +682,8 @@ test('HTML formatter keeps HTML code blocks intact across </div> and template li
   assert.equal(codeCards.length, 1, 'Expected a single code-card for the entire HTML snippet');
   assert.ok(html.includes('<code class="language-html">'));
   assert.ok(html.includes('&lt;/div&gt;'));
+  assert.ok(html.includes('const name = `world`;'));
+  assert.ok(html.includes('console.log(`Hi ${name}`);'));
   assert.ok(html.includes('&lt;/script&gt;'));
   assert.ok(html.includes('&lt;/html&gt;'));
   assert.ok(html.includes('<p>Usa el código con precaución.</p>'));
