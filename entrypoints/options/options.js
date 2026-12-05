@@ -166,10 +166,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (stored.includeAttachments !== undefined && defaultIncludeAttachments)
     defaultIncludeAttachments.checked = stored.includeAttachments !== false;
   if (defaultIncludeTimestamps)
-    defaultIncludeTimestamps.checked = stored.includeTimestamps === true;
-  if (defaultIncludeToc) defaultIncludeToc.checked = stored.includeToc === true;
+    defaultIncludeTimestamps.checked = stored.includeTimestamps !== false;
+  if (defaultIncludeToc) defaultIncludeToc.checked = stored.includeToc !== false;
   if (defaultPageBreak) defaultPageBreak.checked = stored.pageBreakPerPrompt === true;
-  if (defaultSplitLongPng) defaultSplitLongPng.checked = stored.splitLongPng !== false;
+  if (defaultSplitLongPng) defaultSplitLongPng.checked = stored.splitLongPng === true;
   if (showContextMenuCheckbox) showContextMenuCheckbox.checked = stored.showContextMenu !== false;
   if (messageNumberingSelect) {
     messageNumberingSelect.value = normalizeMessageNumbering(stored.messageNumbering);

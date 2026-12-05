@@ -4,10 +4,10 @@ export const DEFAULT_INCLUDE_ATTRIBUTION = true;
 export const DEFAULT_INCLUDE_LINK = true;
 export const DEFAULT_INCLUDE_THINKING = true;
 export const DEFAULT_INCLUDE_ATTACHMENTS = true;
-export const DEFAULT_INCLUDE_TIMESTAMPS = false;
-export const DEFAULT_INCLUDE_TOC = false;
+export const DEFAULT_INCLUDE_TIMESTAMPS = true;
+export const DEFAULT_INCLUDE_TOC = true;
 export const DEFAULT_PAGE_BREAK_PER_PROMPT = false;
-export const DEFAULT_SPLIT_LONG_PNG = true;
+export const DEFAULT_SPLIT_LONG_PNG = false;
 export const DEFAULT_MESSAGE_NUMBERING = 'off';
 export const DEFAULT_THEME = 'system';
 export const DEFAULT_EXPORT_THEME = 'modern-light';
@@ -122,16 +122,16 @@ export async function getExportOptions(overrides = {}) {
           includeAttachments = syncData.includeAttachments !== false;
         }
         if (syncData.includeTimestamps !== undefined) {
-          includeTimestamps = syncData.includeTimestamps === true;
+          includeTimestamps = syncData.includeTimestamps !== false;
         }
         if (syncData.includeToc !== undefined) {
-          includeToc = syncData.includeToc === true;
+          includeToc = syncData.includeToc !== false;
         }
         if (syncData.pageBreakPerPrompt !== undefined) {
           pageBreakPerPrompt = syncData.pageBreakPerPrompt === true;
         }
         if (syncData.splitLongPng !== undefined) {
-          splitLongPng = syncData.splitLongPng !== false;
+          splitLongPng = syncData.splitLongPng === true;
         }
         if (syncData.messageNumbering !== undefined) {
           messageNumbering = normalizeMessageNumbering(syncData.messageNumbering);
@@ -209,7 +209,7 @@ export function applyExportOptionChanges(currentOptions, changes) {
     changed = true;
   }
   if (changes.includeToc) {
-    currentOptions.includeToc = changes.includeToc.newValue === true;
+    currentOptions.includeToc = changes.includeToc.newValue !== false;
     changed = true;
   }
   if (changes.pageBreakPerPrompt) {
@@ -217,7 +217,7 @@ export function applyExportOptionChanges(currentOptions, changes) {
     changed = true;
   }
   if (changes.includeTimestamps) {
-    currentOptions.includeTimestamps = changes.includeTimestamps.newValue === true;
+    currentOptions.includeTimestamps = changes.includeTimestamps.newValue !== false;
     changed = true;
   }
   if (changes.messageNumbering) {

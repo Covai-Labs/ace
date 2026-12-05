@@ -331,8 +331,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const popupOptionsSyncMap = [
     ['popup-include-attachments', 'includeAttachments', true],
     ['popup-include-thinking', 'includeThinking', true],
-    ['popup-include-timestamps', 'includeTimestamps', false],
-    ['popup-include-toc', 'includeToc', false],
+    ['popup-include-timestamps', 'includeTimestamps', true],
+    ['popup-include-toc', 'includeToc', true],
     ['popup-page-break', 'pageBreakPerPrompt', false],
   ];
 
@@ -404,16 +404,16 @@ document.addEventListener('DOMContentLoaded', async () => {
           storedSettings.includeAttachments = changes.includeAttachments.newValue !== false;
         }
         if (changes.includeTimestamps) {
-          storedSettings.includeTimestamps = changes.includeTimestamps.newValue === true;
+          storedSettings.includeTimestamps = changes.includeTimestamps.newValue !== false;
         }
         if (changes.includeToc) {
-          storedSettings.includeToc = changes.includeToc.newValue === true;
+          storedSettings.includeToc = changes.includeToc.newValue !== false;
         }
         if (changes.pageBreakPerPrompt) {
           storedSettings.pageBreakPerPrompt = changes.pageBreakPerPrompt.newValue === true;
         }
         if (changes.splitLongPng) {
-          storedSettings.splitLongPng = changes.splitLongPng.newValue !== false;
+          storedSettings.splitLongPng = changes.splitLongPng.newValue === true;
           if (pngSplitCheckbox) {
             pngSplitCheckbox.checked = storedSettings.splitLongPng;
           }
@@ -733,7 +733,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const pngSplitCheckbox = document.getElementById('png-split-checkbox');
 
   if (pngSplitCheckbox) {
-    pngSplitCheckbox.checked = storedSettings.splitLongPng !== false;
+    pngSplitCheckbox.checked = storedSettings.splitLongPng === true;
     pngSplitCheckbox.addEventListener('change', () => {
       storedSettings.splitLongPng = pngSplitCheckbox.checked;
       if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
@@ -818,7 +818,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             autoPrint: format === 'pdf',
             autoDownloadPng: format === 'png',
             highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,
-            splitLongPng: pngSplitCheckbox ? pngSplitCheckbox.checked : true,
+            splitLongPng: pngSplitCheckbox ? pngSplitCheckbox.checked : false,
             includeImages: includeImagesCheckbox ? includeImagesCheckbox.checked : true,
           });
 
@@ -843,13 +843,13 @@ document.addEventListener('DOMContentLoaded', async () => {
           includeImages: includeImagesCheckbox.checked,
           customFilename: customFilename,
           highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,
-          splitLongPng: pngSplitCheckbox ? pngSplitCheckbox.checked : true,
+          splitLongPng: pngSplitCheckbox ? pngSplitCheckbox.checked : false,
           parserMode: storedSettings.parserMode || 'auto',
           articleEngine: storedSettings.articleEngine || 'auto',
           includeThinking: storedSettings.includeThinking !== false,
           includeAttachments: storedSettings.includeAttachments !== false,
-          includeTimestamps: storedSettings.includeTimestamps === true,
-          includeToc: storedSettings.includeToc === true,
+          includeTimestamps: storedSettings.includeTimestamps !== false,
+          includeToc: storedSettings.includeToc !== false,
           pageBreakPerPrompt: storedSettings.pageBreakPerPrompt === true,
           messageNumbering: storedSettings.messageNumbering || 'off',
         });
@@ -886,8 +886,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         articleEngine: storedSettings.articleEngine || 'auto',
         includeThinking: storedSettings.includeThinking !== false,
         includeAttachments: storedSettings.includeAttachments !== false,
-        includeTimestamps: storedSettings.includeTimestamps === true,
-        includeToc: storedSettings.includeToc === true,
+        includeTimestamps: storedSettings.includeTimestamps !== false,
+        includeToc: storedSettings.includeToc !== false,
         pageBreakPerPrompt: storedSettings.pageBreakPerPrompt === true,
         messageNumbering: storedSettings.messageNumbering || 'off',
       });
@@ -956,7 +956,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           autoPrint: false,
           autoDownloadPng: false,
           highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,
-          splitLongPng: pngSplitCheckbox ? pngSplitCheckbox.checked : true,
+          splitLongPng: pngSplitCheckbox ? pngSplitCheckbox.checked : false,
           includeImages: includeImagesCheckbox ? includeImagesCheckbox.checked : true,
         });
 

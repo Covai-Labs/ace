@@ -128,7 +128,7 @@
     "description": "PDF format dropdown option"
   },
   "pngWarning": {
-    "message": "⚠️ PNG export on long chats may take 1–2 minutes. Consider PDF or Markdown for instant export.",
+    "message": "⚠️ PNG export on long chats may take 1–2 minutes. Consider PDF or Markdown for instant export. FYI: settings are available to split PNG/image exports into smaller chunks — try it and share feedback!",
     "description": "Warning message when PNG format is selected"
   },
   "includeImages": {
