@@ -215,7 +215,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     includeAttachmentsCheckbox.checked = exportOptions.includeAttachments !== false;
   }
   if (includeTimestampsCheckbox) {
-    includeTimestampsCheckbox.checked = exportOptions.includeTimestamps === true;
+    includeTimestampsCheckbox.checked = exportOptions.includeTimestamps !== false;
   }
 
   let currentActiveTab = 'html-render';
@@ -273,11 +273,11 @@ document.addEventListener('DOMContentLoaded', async () => {
           includeAttachmentsCheckbox.checked = exportOptions.includeAttachments !== false;
         }
         if (changes.includeTimestamps && includeTimestampsCheckbox) {
-          includeTimestampsCheckbox.checked = exportOptions.includeTimestamps === true;
+          includeTimestampsCheckbox.checked = exportOptions.includeTimestamps !== false;
         }
         if (changes.includeToc) {
           const tocEl = document.getElementById('include-toc-checkbox');
-          if (tocEl) tocEl.checked = exportOptions.includeToc === true;
+          if (tocEl) tocEl.checked = exportOptions.includeToc !== false;
         }
         if (changes.pageBreakPerPrompt) {
           const pbEl = document.getElementById('page-break-prompt-checkbox');
@@ -560,7 +560,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     pageBreakCheckbox.checked = exportOptions.pageBreakPerPrompt === true;
   }
   if (includeTocCheckbox) {
-    includeTocCheckbox.checked = exportOptions.includeToc === true;
+    includeTocCheckbox.checked = exportOptions.includeToc !== false;
   }
 
   let selectedIndices = new Set();
@@ -1090,9 +1090,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     if (pngSplitCheckbox) {
       if (data.splitLongPng !== undefined) {
-        pngSplitCheckbox.checked = data.splitLongPng !== false;
+        pngSplitCheckbox.checked = data.splitLongPng === true;
       } else {
-        pngSplitCheckbox.checked = exportOptions.splitLongPng !== false;
+        pngSplitCheckbox.checked = exportOptions.splitLongPng === true;
       }
     }
     if (includeImagesCheckbox && data.includeImages !== undefined) {

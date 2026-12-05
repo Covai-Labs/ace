@@ -82,8 +82,8 @@
                     <option value="same" data-i18n="exportThemeSame">
                       Same as extension theme
                     </option>
-                    <option value="modern-light">☀️ Modern Light</option>
-                    <option value="modern-dark">🌙 Modern Dark</option>
+                    <option value="modern-light">☀️ Light</option>
+                    <option value="modern-dark">🌙 Dark</option>
                     <option value="github-light">🐙 GitHub Light</option>
                     <option value="github-dark">🐙 GitHub Dark</option>
                     <option value="nord">❄️ Nord Slate</option>
@@ -109,11 +109,11 @@
                   <span data-i18n="includeThinking">Include Thoughts</span>
                 </label>
                 <label class="options-menu-item checkbox-label" style="cursor: pointer">
-                  <input type="checkbox" id="include-timestamps-checkbox" />
+                  <input type="checkbox" id="include-timestamps-checkbox" checked />
                   <span data-i18n="includeTimestamps">Include Dates</span>
                 </label>
                 <label class="options-menu-item checkbox-label" style="cursor: pointer">
-                  <input type="checkbox" id="include-toc-checkbox" />
+                  <input type="checkbox" id="include-toc-checkbox" checked />
                   <span data-i18n="includeToc">Include Table of Contents</span>
                 </label>
                 <label
@@ -137,7 +137,7 @@
                   id="png-split-container"
                   style="cursor: pointer"
                 >
-                  <input type="checkbox" id="png-split-checkbox" checked />
+                  <input type="checkbox" id="png-split-checkbox" />
                   <span data-i18n="splitLongPng">Split Long PNGs (ZIP)</span>
                 </label>
                 <div class="options-menu-item options-menu-numbering">
@@ -359,7 +359,8 @@
 
         <div id="png-warning-banner" class="png-warning-banner hidden" data-i18n="pngWarning">
           ⚠️ PNG export on long chats may take 1–2 minutes. Consider PDF or Markdown for instant
-          export.
+          export. FYI: settings are available to split PNG/image exports into smaller chunks — try
+          it and share feedback!
         </div>
 
         <span

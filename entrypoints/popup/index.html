@@ -164,7 +164,8 @@
 
             <div id="png-warning-banner" class="png-warning-banner hidden" data-i18n="pngWarning">
               ⚠️ PNG export on long chats may take 1–2 minutes. Consider PDF or Markdown for instant
-              export.
+              export. FYI: settings are available to split PNG/image exports into smaller chunks —
+              try it and share feedback!
             </div>
 
             <div class="button-group">
@@ -254,11 +255,11 @@
                     <span data-i18n="includeThinking">Include Thoughts</span>
                   </label>
                   <label class="options-menu-item checkbox-label">
-                    <input type="checkbox" id="popup-include-timestamps" />
+                    <input type="checkbox" id="popup-include-timestamps" checked />
                     <span data-i18n="includeTimestamps">Include Dates</span>
                   </label>
                   <label class="options-menu-item checkbox-label">
-                    <input type="checkbox" id="popup-include-toc" />
+                    <input type="checkbox" id="popup-include-toc" checked />
                     <span data-i18n="includeToc">Include TOC</span>
                   </label>
                   <label class="options-menu-item checkbox-label">
@@ -270,7 +271,7 @@
                     <span data-i18n="highQualityPng">High Quality PNG (2x)</span>
                   </label>
                   <label class="options-menu-item checkbox-label hidden" id="png-split-container">
-                    <input type="checkbox" id="png-split-checkbox" checked />
+                    <input type="checkbox" id="png-split-checkbox" />
                     <span data-i18n="splitLongPng">Split Long PNGs (ZIP)</span>
                   </label>
                 </div>
