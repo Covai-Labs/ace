@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.29.0](https://github.com/Covai-Labs/ace/compare/v1.28.0...v1.29.0) (2026-12-05)
+
+
+### Features
+
+* add Export Light Mode option for print-friendly PDF exports ([#238](https://github.com/Covai-Labs/ace/issues/238)) ([b74495e](https://github.com/Covai-Labs/ace/commit/b74495e3acc63c4ca89248892c848769cdd731fc))
+* **theme:** separate export theme from UI theme ([#239](https://github.com/Covai-Labs/ace/issues/239)) ([63b5db8](https://github.com/Covai-Labs/ace/commit/63b5db8cd3729fe58a1801f2ed686a7491a6b5b4))
+
+
+### Bug Fixes
+
+* **chatgpt:** resolve AsyncImage tags via metadata.genui_components ([#241](https://github.com/Covai-Labs/ace/issues/241)) ([257f564](https://github.com/Covai-Labs/ace/commit/257f5643c5a09a6bf30eda573177f0f8d124a99e))
+* **ci:** harden OpenForge mirror shell vars, release token, and FRS retry ([#235](https://github.com/Covai-Labs/ace/issues/235)) ([48d36f1](https://github.com/Covai-Labs/ace/commit/48d36f15016422fbd2289d056168b179e86b32c0))
+* **html:** prevent premature code block close on &lt;/div&gt; and multi-char fences ([#243](https://github.com/Covai-Labs/ace/issues/243)) ([e3f0c55](https://github.com/Covai-Labs/ace/commit/e3f0c553b3e4adf26c16cb704b7120bee79a7d2f))
+* **html:** render ChatGPT DIL/GenUI layouts and inline SVG graphics ([#240](https://github.com/Covai-Labs/ace/issues/240)) ([14f2cd7](https://github.com/Covai-Labs/ace/commit/14f2cd734b3d67bcf153aa305cf3578236537b8a))
+
 ## [1.28.0](https://github.com/Covai-Labs/ace/compare/v1.27.1...v1.28.0) (2026-11-28)
 
 
