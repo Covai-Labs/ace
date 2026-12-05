@@ -655,3 +655,60 @@ test('HTML formatter keeps light themes light, including code blocks and Prism t
   assert.doesNotMatch(output, /data-export-light-mode/);
   assert.doesNotMatch(output, /export-light-mode-print-style/);
 });
+
+test('HTML formatter keeps HTML code blocks intact across </div> and template literals (Issue #242)', async () => {
+  const { markdownToHtml } = await importFormatter();
+
+  const md = [
+    '```html',
+    '<!DOCTYPE html>',
+    '<html>',
+    '<body>',
+    '  <div id="app">Hello</div>',
+    '</div>',
+    '<script>',
+    '  const name = `world`;',
+    '  console.log(`Hi ${name}`);',
+    '</script>',
+    '</body>',
+    '</html>',
+    '```',
+    '',
+    'Usa el código con precaución.',
+  ].join('\n');
+
+  const html = markdownToHtml(md);
+  const codeCards = html.match(/<div class="code-card">/g) || [];
+  assert.equal(codeCards.length, 1, 'Expected a single code-card for the entire HTML snippet');
+  assert.ok(html.includes('<code class="language-html">'));
+  assert.ok(html.includes('&lt;/div&gt;'));
+  assert.ok(html.includes('const name = `world`;'));
+  assert.ok(html.includes('console.log(`Hi ${name}`);'));
+  assert.ok(html.includes('&lt;/script&gt;'));
+  assert.ok(html.includes('&lt;/html&gt;'));
+  assert.ok(html.includes('<p>Usa el código con precaución.</p>'));
+});
+
+test('HTML formatter respects 4+ backtick and tilde fences without closing early', async () => {
+  const { markdownToHtml } = await importFormatter();
+
+  const md = [
+    '````markdown',
+    'Example:',
+    '```js',
+    'const x = 1;',
+    '```',
+    '````',
+    '',
+    '~~~python',
+    'print("hello")',
+    '~~~',
+  ].join('\n');
+
+  const html = markdownToHtml(md);
+  const codeCards = html.match(/<div class="code-card">/g) || [];
+  assert.equal(codeCards.length, 2, 'Expected two intact code-cards');
+  assert.ok(html.includes('<code class="language-markdown">'));
+  assert.ok(html.includes('```js\nconst x = 1;\n```'));
+  assert.ok(html.includes('<code class="language-python">print(&quot;hello&quot;)</code>'));
+});
