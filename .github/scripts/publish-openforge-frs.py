@@ -56,26 +56,6 @@ def list_paginated(path: str, token: str) -> list[dict]:
     return items
 
 
-def list_releases(package_id: int, token: str) -> list[dict]:
-    items: list[dict] = []
-    offset = 0
-    limit = 50
-    while True:
-        _, data = request_json(
-            "GET",
-            f"/api/frs_packages/{package_id}/releases?limit={limit}&offset={offset}",
-            token,
-        )
-        page = data.get("releases", []) if isinstance(data, dict) else []
-        if not isinstance(page, list) or not page:
-            break
-        items.extend(page)
-        if len(page) < limit:
-            break
-        offset += limit
-    return items
-
-
 def find_or_create_package(project_id: int, label: str, token: str) -> dict:
     for pkg in list_paginated(f"/api/projects/{project_id}/frs_packages", token):
         if pkg.get("label") == label:
@@ -98,35 +78,26 @@ def find_or_create_package(project_id: int, label: str, token: str) -> dict:
         raise
 
 
-def find_or_create_release(
+def create_release(
     package_id: int,
     release_name: str,
     release_note: str,
     token: str,
 ) -> dict:
-    for rel in list_releases(package_id, token):
-        if rel.get("name") == release_name:
-            return rel
-
-    try:
-        _, created = request_json(
-            "POST",
-            "/api/frs_release",
-            token,
-            {
-                "package_id": package_id,
-                "name": release_name,
-                "release_note": release_note,
-                "status": "active",
-            },
-        )
-        assert isinstance(created, dict)
-        return created
-    except RuntimeError:
-        for rel in list_releases(package_id, token):
-            if rel.get("name") == release_name:
-                return rel
-        raise
+    _, created = request_json(
+        "POST",
+        "/api/frs_release",
+        token,
+        {
+            "package_id": package_id,
+            "name": release_name,
+            "release_note": release_note,
+            "status": "active",
+        },
+    )
+    if not isinstance(created, dict) or not created.get("id"):
+        raise RuntimeError(f"Unexpected /api/frs_release response: {created}")
+    return created
 
 
 def tus_upload(upload_href: str, file_path: Path, token: str) -> None:
@@ -213,7 +184,7 @@ def main(argv: list[str]) -> int:
         raise RuntimeError("No release files provided to upload.")
 
     pkg = find_or_create_package(project_id, package_name, token)
-    rel = find_or_create_release(int(pkg["id"]), release_tag, release_note, token)
+    rel = create_release(int(pkg["id"]), release_tag, release_note, token)
     release_id = int(rel["id"])
 
     _, rel_detail = request_json("GET", f"/api/frs_release/{release_id}", token)
