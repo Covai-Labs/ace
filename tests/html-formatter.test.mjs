@@ -3,6 +3,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import vm from 'node:vm';
+import { parseHTML } from 'linkedom';
 
 async function importFormatter() {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-chat-exporter-'));
@@ -749,20 +751,42 @@ test('exported HTML never treats currency as math and renders math spans explici
 
   const output = formatter.format({
     title: 'Currency',
-    messages: [{ role: 'Assistant', content: 'desde $15 hasta $200+ and $x^2$' }],
+    messages: [{ role: 'Assistant', content: 'desde $15 hasta $200+ and $x^2$\n\n$$E=mc^2$$' }],
   });
 
-  // Currency stays plain text in the exported document body.
-  assert.ok(output.includes('desde $15 hasta $200+'));
+  const fnSource = output.match(/function renderMath\(\) \{[\s\S]*?\n {4}\}\n/);
+  assert.ok(fnSource, 'expected the exported renderMath() function');
 
-  // The page-wide KaTeX pass must not use bare $ / $$ delimiters, otherwise
-  // "$15 hasta $200+" renders as math again when the page loads or prints.
-  const bodyCall = output.match(/renderMathInElement\(document\.body,[\s\S]*?\}\);/);
+  const { document } = parseHTML(output);
+
+  const calls = [];
+  const mockRenderMath = (el, options) => {
+    calls.push({
+      tag: String(el.tagName || '').toLowerCase(),
+      cls: String(el.className || ''),
+      delimiters: Array.from(options.delimiters, (d) => d.left),
+    });
+  };
+
+  // Execute the generated script exactly as the exported page does on load.
+  // A vm sandbox keeps the evaluation isolated from the test process.
+  vm.runInNewContext(`${fnSource[0]}\nrenderMath();`, {
+    window: { renderMathInElement: mockRenderMath },
+    document,
+    renderMathInElement: mockRenderMath,
+  });
+
+  // Currency stays plain text, and no page-wide pass uses bare $ delimiters.
+  assert.ok(document.body.textContent.includes('desde $15 hasta $200+'));
+  const bodyCall = calls.find((call) => call.tag === 'body');
   assert.ok(bodyCall, 'expected the page-wide KaTeX pass');
-  assert.ok(!bodyCall[0].includes("left: '$'"));
-  assert.ok(!bodyCall[0].includes("left: '$$'"));
+  assert.deepEqual(bodyCall.delimiters, ['\\[', '\\(']);
 
-  // Math spans are rendered explicitly instead.
-  assert.ok(output.includes(".querySelectorAll('.math-inline')"));
-  assert.ok(output.includes(".querySelectorAll('.math-block')"));
+  // Both math span types are rendered explicitly.
+  const inlineCall = calls.find((call) => call.cls.includes('math-inline'));
+  assert.ok(inlineCall, 'expected math-inline to be rendered');
+  assert.deepEqual(inlineCall.delimiters, ['$']);
+  const blockCall = calls.find((call) => call.cls.includes('math-block'));
+  assert.ok(blockCall, 'expected math-block to be rendered');
+  assert.deepEqual(blockCall.delimiters, ['$$']);
 });

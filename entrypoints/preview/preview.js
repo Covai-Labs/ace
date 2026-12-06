@@ -405,10 +405,26 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       try {
         if (doc.body && typeof renderMathInElement === 'function') {
+          // Render the math spans emitted by markdownToHtml. Bare dollars are
+          // not delimiters here, so currency such as "$15 hasta $200+" stays
+          // plain text in the preview and in print/PDF output.
+          doc.querySelectorAll('.math-inline').forEach((el) => {
+            if (el.querySelector('.katex')) return;
+            renderMathInElement(el, {
+              delimiters: [{ left: '$', right: '$', display: false }],
+              throwOnError: false,
+            });
+          });
+          doc.querySelectorAll('.math-block').forEach((el) => {
+            if (el.querySelector('.katex')) return;
+            renderMathInElement(el, {
+              delimiters: [{ left: '$$', right: '$$', display: true }],
+              throwOnError: false,
+            });
+          });
+          // Legacy explicit bracket delimiters only; single dollars may be prices.
           renderMathInElement(doc.body, {
             delimiters: [
-              { left: '$$', right: '$$', display: true },
-              { left: '$', right: '$', display: false },
               { left: '\\[', right: '\\]', display: true },
               { left: '\\(', right: '\\)', display: false },
             ],
