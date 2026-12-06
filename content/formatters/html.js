@@ -130,17 +130,35 @@ ${prismJs}
   </script>
   <script>
     function renderMath() {
-      if (window.renderMathInElement) {
-        renderMathInElement(document.body, {
-          delimiters: [
-            {left: '$$', right: '$$', display: true},
-            {left: '$', right: '$', display: false},
-            {left: '\\\\[', right: '\\\\]', display: true},
-            {left: '\\\\(', right: '\\\\)', display: false}
-          ],
+      if (!window.renderMathInElement) return;
+
+      // Render only the math spans emitted by markdownToHtml. Bare dollar signs
+      // are never used as delimiters here, so currency amounts like
+      // "$15 hasta $200+" stay plain text instead of being rendered as math.
+      document.querySelectorAll('.math-inline').forEach(function (el) {
+        if (el.querySelector('.katex')) return;
+        renderMathInElement(el, {
+          delimiters: [{left: '$', right: '$', display: false}],
           throwOnError: false
         });
-      }
+      });
+      document.querySelectorAll('.math-block').forEach(function (el) {
+        if (el.querySelector('.katex')) return;
+        renderMathInElement(el, {
+          delimiters: [{left: '$$', right: '$$', display: true}],
+          throwOnError: false
+        });
+      });
+
+      // Legacy explicit bracket delimiters only. These are unambiguous, unlike
+      // single dollars which also occur in prices.
+      renderMathInElement(document.body, {
+        delimiters: [
+          {left: '\\\\[', right: '\\\\]', display: true},
+          {left: '\\\\(', right: '\\\\)', display: false}
+        ],
+        throwOnError: false
+      });
     }
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', renderMath);
@@ -1354,7 +1372,7 @@ function inlineParse(text, mathBlockPlaceholders = null, referenceDefs = null) {
   // followed by a non-space, the closing $ must be preceded by a non-space
   // and not followed by a digit. This keeps currency like "$15 hasta $200"
   // or "$10-$20" as plain text.
-  text = text.replace(/(?<!\\)\$(?!\$)([^\s$](?:[^$\n$]*?[^\s$])?)\$(?!\d)/g, (match, math) => {
+  text = text.replace(/(?<!\\)\$(?!\$)([^\s$](?:[^$\n]*?[^\s$])?)\$(?!\d)/g, (match, math) => {
     const id = `{{MATHINLINE${tokenCounter++}}}`;
     placeholders.push({
       id,

@@ -742,3 +742,27 @@ test('HTML formatter keeps currency amounts as text instead of inline math', asy
   assert.ok(embedded.includes('class="math-inline"'));
   assert.ok(!embedded.includes('<em>b</em>'));
 });
+
+test('exported HTML never treats currency as math and renders math spans explicitly', async () => {
+  const { HtmlFormatter } = await importFormatter();
+  const formatter = new HtmlFormatter();
+
+  const output = formatter.format({
+    title: 'Currency',
+    messages: [{ role: 'Assistant', content: 'desde $15 hasta $200+ and $x^2$' }],
+  });
+
+  // Currency stays plain text in the exported document body.
+  assert.ok(output.includes('desde $15 hasta $200+'));
+
+  // The page-wide KaTeX pass must not use bare $ / $$ delimiters, otherwise
+  // "$15 hasta $200+" renders as math again when the page loads or prints.
+  const bodyCall = output.match(/renderMathInElement\(document\.body,[\s\S]*?\}\);/);
+  assert.ok(bodyCall, 'expected the page-wide KaTeX pass');
+  assert.ok(!bodyCall[0].includes("left: '$'"));
+  assert.ok(!bodyCall[0].includes("left: '$$'"));
+
+  // Math spans are rendered explicitly instead.
+  assert.ok(output.includes(".querySelectorAll('.math-inline')"));
+  assert.ok(output.includes(".querySelectorAll('.math-block')"));
+});

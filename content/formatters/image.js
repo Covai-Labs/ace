@@ -657,10 +657,26 @@ export class ImageFormatter extends ExportFormatter {
 
     try {
       if (typeof renderMathInElement === 'function') {
+        // Render the math spans emitted by markdownToHtml. Bare dollars are not
+        // used as delimiters, so currency such as "$15 hasta $200+" stays text.
+        container.querySelectorAll('.math-inline').forEach((el) => {
+          if (el.querySelector('.katex')) return;
+          renderMathInElement(el, {
+            delimiters: [{ left: '$', right: '$', display: false }],
+            throwOnError: false,
+          });
+        });
+        container.querySelectorAll('.math-block').forEach((el) => {
+          if (el.querySelector('.katex')) return;
+          renderMathInElement(el, {
+            delimiters: [{ left: '$$', right: '$$', display: true }],
+            throwOnError: false,
+          });
+        });
+
+        // Legacy explicit bracket delimiters only; single dollars may be prices.
         renderMathInElement(container, {
           delimiters: [
-            { left: '$$', right: '$$', display: true },
-            { left: '$', right: '$', display: false },
             { left: '\\[', right: '\\]', display: true },
             { left: '\\(', right: '\\)', display: false },
           ],
