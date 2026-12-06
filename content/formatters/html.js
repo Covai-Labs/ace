@@ -1354,17 +1354,14 @@ function inlineParse(text, mathBlockPlaceholders = null, referenceDefs = null) {
   // followed by a non-space, the closing $ must be preceded by a non-space
   // and not followed by a digit. This keeps currency like "$15 hasta $200"
   // or "$10-$20" as plain text.
-  text = text.replace(
-    /(?<!(?<!\\)(?:\\{2})*\\)\$(?!\$)(?=\S)([^$\n]*?[^$\s\\])\$(?!\d)/g,
-    (match, math) => {
-      const id = `{{MATHINLINE${tokenCounter++}}}`;
-      placeholders.push({
-        id,
-        html: `<span class="math-inline">$${cleanLatexMath(math)}$</span>`,
-      });
-      return id;
-    },
-  );
+  text = text.replace(/(?<!\\)\$(?!\$)([^\s$](?:[^$\n$]*?[^\s$])?)\$(?!\d)/g, (match, math) => {
+    const id = `{{MATHINLINE${tokenCounter++}}}`;
+    placeholders.push({
+      id,
+      html: `<span class="math-inline">$${cleanLatexMath(math)}$</span>`,
+    });
+    return id;
+  });
 
   // 3. Extract inline code `...`
   text = text.replace(/`([^`]+?)`/g, (match, code) => {
