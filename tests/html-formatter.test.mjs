@@ -730,4 +730,15 @@ test('HTML formatter keeps currency amounts as text instead of inline math', asy
   const mathHtml = markdownToHtml('For $x^2$ and $\\frac{1}{2}$ it works');
   assert.ok(mathHtml.includes('<span class="math-inline">$x^2$</span>'));
   assert.ok(mathHtml.includes('<span class="math-inline">$\\frac{1}{2}$</span>'));
+
+  // Explicit \(...\) math remains math even when followed by a digit
+  const explicit = markdownToHtml('Value \\(x\\)2 and \\(a*b*c\\)2');
+  assert.ok(explicit.includes('<span class="math-inline">$x$</span>'));
+  assert.ok(explicit.includes('<span class="math-inline">$a*b*c$</span>'));
+  assert.ok(!explicit.includes('<em>b</em>'));
+
+  // Embedded $$...$$ inline math stays protected
+  const embedded = markdownToHtml('For $$ a*b*c $$, continue');
+  assert.ok(embedded.includes('class="math-inline"'));
+  assert.ok(!embedded.includes('<em>b</em>'));
 });

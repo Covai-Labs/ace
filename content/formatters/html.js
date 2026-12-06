@@ -1354,14 +1354,17 @@ function inlineParse(text, mathBlockPlaceholders = null, referenceDefs = null) {
   // followed by a non-space, the closing $ must be preceded by a non-space
   // and not followed by a digit. This keeps currency like "$15 hasta $200"
   // or "$10-$20" as plain text.
-  text = text.replace(/(?<!\\)\$(?!\$)(?=\S)([^$\n]+?)(?<=[^\s\\])\$(?!\d)/g, (match, math) => {
-    const id = `{{MATHINLINE${tokenCounter++}}}`;
-    placeholders.push({
-      id,
-      html: `<span class="math-inline">$${cleanLatexMath(math)}$</span>`,
-    });
-    return id;
-  });
+  text = text.replace(
+    /(?<!(?<!\\)(?:\\{2})*\\)\$(?!\$)(?=\S)([^$\n]+?)(?<=[^\s\\])\$(?!\d)/g,
+    (match, math) => {
+      const id = `{{MATHINLINE${tokenCounter++}}}`;
+      placeholders.push({
+        id,
+        html: `<span class="math-inline">$${cleanLatexMath(math)}$</span>`,
+      });
+      return id;
+    },
+  );
 
   // 3. Extract inline code `...`
   text = text.replace(/`([^`]+?)`/g, (match, code) => {
@@ -1682,14 +1685,23 @@ export function markdownToHtml(mdText) {
     return `\n\n$$${math}$$\n\n`;
   });
 
-  // 4. Convert inline math \( ... \) or \\( ... \\) to $ ... $
-  mdText = mdText.replace(/(?:\\{1,2}\()([\s\S]+?)(?:\\{1,2}\))(?!\()/g, (match, math) => {
-    return `$${math.trim()}$`;
-  });
-
-  // 5. Pre-extract display math blocks ($$ ... $$) so multi-line equations are preserved as single blocks
+  // 4-5. Pre-extract math blocks/explicit inline math as placeholders so
+  // currency amounts are not misread as $...$ math and formatting cannot
+  // mangle math content (e.g. * inside an expression).
   const mathBlockPlaceholders = new Map();
   let mathBlockCounter = 0;
+
+  // Convert explicit inline math \( ... \) or \\( ... \\) to placeholders.
+  mdText = mdText.replace(/(?:\\{1,2}\()([\s\S]+?)(?:\\{1,2}\))(?!\()/g, (match, math) => {
+    const id = `@@HTML_MATH_INLINE_${mathBlockCounter++}@@`;
+    mathBlockPlaceholders.set(
+      id,
+      `<span class="math-inline">$${cleanLatexMath(math.trim())}$</span>`,
+    );
+    return id;
+  });
+
+  // Pre-extract display math blocks ($$ ... $$) so multi-line equations are preserved as single blocks
   mdText = mdText.replace(/\$\$([\s\S]+?)\$\$/g, (match, math, offset, fullText) => {
     const isMultiLine = math.includes('\n');
     let isStandalone = isMultiLine;
@@ -1709,8 +1721,14 @@ export function markdownToHtml(mdText) {
       return `\n\n${id}\n\n`;
     }
 
-    // Inline math: convert to $...$ so it does not inject blank lines or break surrounding prose
-    return `$${cleanLatexMath(math)}$`;
+    // Inline math: keep as a placeholder so formatting/currency rules cannot
+    // break the expression or inject blank lines into surrounding prose.
+    const id = `@@HTML_MATH_INLINE_${mathBlockCounter++}@@`;
+    mathBlockPlaceholders.set(
+      id,
+      `<span class="math-inline">$${cleanLatexMath(math).trim()}$</span>`,
+    );
+    return id;
   });
 
   // 6. Restore code blocks

@@ -48,7 +48,7 @@ export function normalizeLatexMath(text) {
   // preceded by a non-space and not followed by a digit, so currency amounts
   // such as "$15 hasta $200" or "$10-$20" are left as plain text.
   processed = processed.replace(
-    /(?<!\\)\$(?!\$)(?=\S)([^$\n]+?)(?<=[^\s\\])\$(?!\d)/g,
+    /(?<!(?<!\\)(?:\\{2})*\\)\$(?!\$)(?=\S)([^$\n]+?)(?<=[^\s\\])\$(?!\d)/g,
     (match, math) => {
       const id = `@@MATH_INLINE_${tokenCounter++}@@`;
       placeholders.push({ id, content: `$${cleanLatexMath(math)}$` });
