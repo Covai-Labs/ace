@@ -155,3 +155,34 @@ test("ChatGPTParser formatApiResult normalizes LaTeX math from API response", as
   assert.ok(!result.messages[0].content.includes("\\["));
   assert.ok(!result.messages[0].content.includes("\\("));
 });
+
+test("normalizeLatexMath leaves currency amounts as plain text", async () => {
+  const { normalizeLatexMath } = await import("../utils/latex-math.js");
+
+  const currency =
+    "இதில் $0.12 முதல் $2.00 வரையிலான மாதிரிகள், $0 விலையுள்ள இலவச மாதிரிகள், மற்றும் $0.30 முதல் $0.75 வரையிலான மாதிரிகள்";
+  assert.equal(normalizeLatexMath(currency), currency);
+
+  assert.equal(
+    normalizeLatexMath("desde $15 hasta $200+"),
+    "desde $15 hasta $200+",
+  );
+  assert.equal(
+    normalizeLatexMath("rango $0.30-$0.75/1M"),
+    "rango $0.30-$0.75/1M",
+  );
+  assert.equal(
+    normalizeLatexMath("costs \\$5 and \\$10"),
+    "costs \\$5 and \\$10",
+  );
+  assert.equal(
+    normalizeLatexMath("| **$20** / month | **$40** total |"),
+    "| **$20** / month | **$40** total |",
+  );
+
+  // Real inline math is still kept
+  assert.equal(
+    normalizeLatexMath("For $\\frac{1}{2}$ it holds"),
+    "For $\\frac{1}{2}$ it holds",
+  );
+});

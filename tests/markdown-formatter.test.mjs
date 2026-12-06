@@ -241,3 +241,18 @@ test('MarkdownFormatter avoids colliding with pre-existing reference labels in c
   assert.ok(output.includes('[image-2]: data:image/png;base64,ABCDEF123456'));
   assert.ok(output.includes('[image-1]: https://example.com/existing.png'));
 });
+
+test('normalizeLatexMath leaves currency amounts as plain text', async () => {
+  const { normalizeLatexMath } = await import('../content/formatters/markdown.js');
+
+  const currency =
+    'இதில் $0.12 முதல் $2.00 வரையிலான மாதிரிகள், $0 விலையுள்ள இலவச மாதிரிகள், மற்றும் $0.30 முதல் $0.75 வரையிலான மாதிரிகள்';
+  assert.equal(normalizeLatexMath(currency), currency);
+
+  assert.equal(normalizeLatexMath('desde $15 hasta $200+'), 'desde $15 hasta $200+');
+  assert.equal(normalizeLatexMath('rango $0.30-$0.75/1M'), 'rango $0.30-$0.75/1M');
+  assert.equal(normalizeLatexMath('costs \\$5 and \\$10'), 'costs \\$5 and \\$10');
+
+  // Real inline math is still protected/kept
+  assert.equal(normalizeLatexMath('For $x^2$ it holds'), 'For $x^2$ it holds');
+});

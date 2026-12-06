@@ -248,7 +248,7 @@ test('HTML formatter formats LaTeX math equations with bracket and dollar delimi
   const output = formatter.format(conversation);
 
   assert.ok(output.includes('<span class="math-block">$$ e^{i\\pi} + 1 = 0 $$</span>'));
-  assert.ok(output.includes('<span class="math-inline">$ e^{ix} = \\cos x + i\\sin x $</span>'));
+  assert.ok(output.includes('<span class="math-inline">$e^{ix} = \\cos x + i\\sin x$</span>'));
 });
 
 test('HTML formatter formats multi-line LaTeX math blocks without stripping slashes or injecting line breaks', async () => {
@@ -711,4 +711,34 @@ test('HTML formatter respects 4+ backtick and tilde fences without closing early
   assert.ok(html.includes('<code class="language-markdown">'));
   assert.ok(html.includes('```js\nconst x = 1;\n```'));
   assert.ok(html.includes('<code class="language-python">print(&quot;hello&quot;)</code>'));
+});
+
+test('HTML formatter keeps currency amounts as text instead of inline math', async () => {
+  const { markdownToHtml } = await importFormatter();
+
+  const currency =
+    'desde $15 hasta $200+ y **Claude Opus 5.5** ($4,00), rango $0.30-$0.75/1M y **$20** / mes';
+  const html = markdownToHtml(currency);
+
+  assert.ok(!html.includes('<span class="math-inline">$15'));
+  assert.ok(!html.includes('<span class="math-inline">$20'));
+  assert.ok(html.includes('desde $15 hasta $200+'));
+  assert.ok(html.includes('<strong>Claude Opus 5.5</strong>'));
+  assert.ok(html.includes('<strong>$20</strong> / mes'));
+
+  // Real inline math is still extracted
+  const mathHtml = markdownToHtml('For $x^2$ and $\\frac{1}{2}$ it works');
+  assert.ok(mathHtml.includes('<span class="math-inline">$x^2$</span>'));
+  assert.ok(mathHtml.includes('<span class="math-inline">$\\frac{1}{2}$</span>'));
+
+  // Explicit \(...\) math remains math even when followed by a digit
+  const explicit = markdownToHtml('Value \\(x\\)2 and \\(a*b*c\\)2');
+  assert.ok(explicit.includes('<span class="math-inline">$x$</span>'));
+  assert.ok(explicit.includes('<span class="math-inline">$a*b*c$</span>'));
+  assert.ok(!explicit.includes('<em>b</em>'));
+
+  // Embedded $$...$$ inline math stays protected
+  const embedded = markdownToHtml('For $$ a*b*c $$, continue');
+  assert.ok(embedded.includes('class="math-inline"'));
+  assert.ok(!embedded.includes('<em>b</em>'));
 });
