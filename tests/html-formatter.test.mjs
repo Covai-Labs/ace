@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import vm from 'node:vm';
 import { parseHTML } from 'linkedom';
 
 async function importFormatter() {
@@ -756,35 +757,24 @@ test('exported HTML never treats currency as math and renders math spans explici
   const fnSource = output.match(/function renderMath\(\) \{[\s\S]*?\n {4}\}\n/);
   assert.ok(fnSource, 'expected the exported renderMath() function');
 
-  const { window, document } = parseHTML(output);
-  const previous = {
-    window: globalThis.window,
-    document: globalThis.document,
-    renderMathInElement: globalThis.renderMathInElement,
-  };
+  const { document } = parseHTML(output);
 
   const calls = [];
   const mockRenderMath = (el, options) => {
     calls.push({
       tag: String(el.tagName || '').toLowerCase(),
       cls: String(el.className || ''),
-      delimiters: options.delimiters.map((d) => d.left),
+      delimiters: Array.from(options.delimiters, (d) => d.left),
     });
   };
 
-  try {
-    globalThis.window = window;
-    globalThis.document = document;
-    globalThis.renderMathInElement = mockRenderMath;
-    window.renderMathInElement = mockRenderMath;
-
-    // Execute the generated script exactly as the exported page does on load.
-    (0, eval)(`${fnSource[0]}\nrenderMath();`);
-  } finally {
-    globalThis.window = previous.window;
-    globalThis.document = previous.document;
-    globalThis.renderMathInElement = previous.renderMathInElement;
-  }
+  // Execute the generated script exactly as the exported page does on load.
+  // A vm sandbox keeps the evaluation isolated from the test process.
+  vm.runInNewContext(`${fnSource[0]}\nrenderMath();`, {
+    window: { renderMathInElement: mockRenderMath },
+    document,
+    renderMathInElement: mockRenderMath,
+  });
 
   // Currency stays plain text, and no page-wide pass uses bare $ delimiters.
   assert.ok(document.body.textContent.includes('desde $15 hasta $200+'));
