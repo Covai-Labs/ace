@@ -103,3 +103,45 @@ test('GoogleSearchAIParser correctly parses multi-turn SGE chat content from fix
     ),
   );
 });
+
+test('currency amounts in Google Search AI responses are not mangled as inline math', async () => {
+  const html = fs.readFileSync(
+    path.join(__dirname, 'fixtures/google-search-ai-currency.html'),
+    'utf8',
+  );
+  const { window, document, HTMLElement, Node, DOMParser } = parseHTML(html);
+
+  global.window = window;
+  global.document = document;
+  global.HTMLElement = HTMLElement;
+  global.Node = Node;
+  global.DOMParser = DOMParser;
+
+  window.location = { href: 'https://www.google.com/search?q=OpenCode+pricing' };
+
+  const { GoogleSearchAIParser } = await import('decant-core');
+  const parser = new GoogleSearchAIParser();
+  const result = await parser.parse();
+
+  const model = result.messages.find((m) => m.role === 'Model');
+  assert.ok(model, 'expected a Model message');
+
+  // Currency amounts survive extraction untouched
+  assert.ok(model.content.includes('$0.12'));
+  assert.ok(model.content.includes('$2.00'));
+  assert.ok(model.content.includes('$0.30'));
+  assert.ok(model.content.includes('$0.75'));
+  assert.ok(model.content.includes('**$20**'));
+
+  // ...and the HTML formatter keeps them as plain text instead of LaTeX math
+  const { markdownToHtml } = await import('../content/formatters/html.js');
+  const rendered = markdownToHtml(model.content);
+
+  assert.ok(!rendered.includes('<span class="math-inline">$0.12'));
+  assert.ok(!rendered.includes('<span class="math-inline">$0'));
+  assert.ok(rendered.includes('$0.12'));
+  assert.ok(rendered.includes('$0.75'));
+  // Bold markers around currency are preserved instead of being swallowed as math
+  assert.ok(rendered.includes('<strong>$20</strong>'));
+  assert.ok(!rendered.includes('∗'));
+});

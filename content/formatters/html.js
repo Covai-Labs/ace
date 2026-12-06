@@ -1350,7 +1350,11 @@ function inlineParse(text, mathBlockPlaceholders = null, referenceDefs = null) {
     return id;
   });
 
-  text = text.replace(/\$([^$]+?)\$/g, (match, math) => {
+  // Inline math $...$ (Pandoc-style delimiters): the opening $ must be
+  // followed by a non-space, the closing $ must be preceded by a non-space
+  // and not followed by a digit. This keeps currency like "$15 hasta $200"
+  // or "$10-$20" as plain text.
+  text = text.replace(/(?<!\\)\$(?!\$)(?=\S)([^$\n]+?)(?<=[^\s\\])\$(?!\d)/g, (match, math) => {
     const id = `{{MATHINLINE${tokenCounter++}}}`;
     placeholders.push({
       id,
@@ -1680,7 +1684,7 @@ export function markdownToHtml(mdText) {
 
   // 4. Convert inline math \( ... \) or \\( ... \\) to $ ... $
   mdText = mdText.replace(/(?:\\{1,2}\()([\s\S]+?)(?:\\{1,2}\))(?!\()/g, (match, math) => {
-    return `$${math}$`;
+    return `$${math.trim()}$`;
   });
 
   // 5. Pre-extract display math blocks ($$ ... $$) so multi-line equations are preserved as single blocks

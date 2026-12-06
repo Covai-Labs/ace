@@ -43,12 +43,18 @@ export function normalizeLatexMath(text) {
     return id;
   });
 
-  // 4. Protect existing inline math ($ ... $) and clean any escaped LaTeX syntax
-  processed = processed.replace(/\$([^$\n]+?)\$/g, (match, math) => {
-    const id = `@@MATH_INLINE_${tokenCounter++}@@`;
-    placeholders.push({ id, content: `$${cleanLatexMath(math)}$` });
-    return id;
-  });
+  // 4. Protect existing inline math ($ ... $) and clean any escaped LaTeX syntax.
+  // Pandoc-style delimiters: opening $ followed by a non-space, closing $
+  // preceded by a non-space and not followed by a digit, so currency amounts
+  // such as "$15 hasta $200" or "$10-$20" are left as plain text.
+  processed = processed.replace(
+    /(?<!\\)\$(?!\$)(?=\S)([^$\n]+?)(?<=[^\s\\])\$(?!\d)/g,
+    (match, math) => {
+      const id = `@@MATH_INLINE_${tokenCounter++}@@`;
+      placeholders.push({ id, content: `$${cleanLatexMath(math)}$` });
+      return id;
+    },
+  );
 
   // 5. Convert display math: \[ ... \] or \\[ ... \\]
   processed = processed.replace(/(?:\\{1,2}\[)([\s\S]+?)(?:\\{1,2}\])/g, (match, math) => {
