@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.29.2](https://github.com/Covai-Labs/ace/compare/v1.29.1...v1.29.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **context-menu:** nest Send to AI under single root item ([#256](https://github.com/Covai-Labs/ace/issues/256)) ([c435822](https://github.com/Covai-Labs/ace/commit/c4358221db0e60edd752f7812a984cffbef550b3))
+
 ## [1.29.1](https://github.com/Covai-Labs/ace/compare/v1.29.0...v1.29.1) (2026-12-07)
 
 
