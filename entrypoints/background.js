@@ -133,7 +133,7 @@ export default defineBackground(() => {
     chrome.contextMenus.removeAll(() => {
       if (currentSeq !== setupContextMenusSeq) return;
 
-      const parentTitle = chrome.i18n?.getMessage('contextMenuParent') || 'Export AI Chat';
+      const parentTitle = chrome.i18n?.getMessage('contextMenuParent') || 'ACE - Export';
       const copyTitle = getFormatCopyTitle(defaultFormat);
       const downloadTitle = getFormatDownloadTitle(defaultFormat);
       const previewTitle =
