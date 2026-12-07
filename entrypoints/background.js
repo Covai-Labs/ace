@@ -133,7 +133,7 @@ export default defineBackground(() => {
     chrome.contextMenus.removeAll(() => {
       if (currentSeq !== setupContextMenusSeq) return;
 
-      const parentTitle = chrome.i18n?.getMessage('contextMenuParent') || 'Export AI Chat';
+      const parentTitle = chrome.i18n?.getMessage('contextMenuParent') || 'ACE - Export';
       const copyTitle = getFormatCopyTitle(defaultFormat);
       const downloadTitle = getFormatDownloadTitle(defaultFormat);
       const previewTitle =
@@ -175,9 +175,10 @@ export default defineBackground(() => {
         documentUrlPatterns: SUPPORTED_DOCUMENT_URL_PATTERNS,
       });
 
-      // Root item: Send to AI
+      // Submenu item: Send to AI (nested under root so Chrome shows the short root title)
       chrome.contextMenus.create({
         id: 'ai-exporter-transfer-root',
+        parentId: 'ai-exporter-root',
         title: sendToAITitle,
         contexts: ['page', 'selection'],
         documentUrlPatterns: SUPPORTED_DOCUMENT_URL_PATTERNS,

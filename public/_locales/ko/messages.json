@@ -850,7 +850,7 @@
     "description": "Link to request AI chat support for unsupported page"
   },
   "contextMenuParent": {
-    "message": "AI 채팅 내보내기",
+    "message": "ACE - 내보내기",
     "description": "Parent context menu item title"
   },
   "contextMenuCopyMarkdown": {

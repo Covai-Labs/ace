@@ -851,7 +851,7 @@
     "description": "Link to request AI chat support for unsupported page"
   },
   "contextMenuParent": {
-    "message": "Exportar chat de IA",
+    "message": "ACE - Exportar",
     "description": "Parent context menu item title"
   },
   "contextMenuCopyMarkdown": {

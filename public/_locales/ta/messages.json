@@ -851,7 +851,7 @@
     "description": "Link to request AI chat support for unsupported page"
   },
   "contextMenuParent": {
-    "message": "AI உரையாடலை ஏற்றுமதி செய்",
+    "message": "ACE - ஏற்றுமதி",
     "description": "Parent context menu item title"
   },
   "contextMenuCopyMarkdown": {
