@@ -850,7 +850,7 @@
     "description": "Link to request AI chat support for unsupported page"
   },
   "contextMenuParent": {
-    "message": "AI चैट निर्यात करें",
+    "message": "ACE - निर्यात करें",
     "description": "Parent context menu item title"
   },
   "contextMenuCopyMarkdown": {

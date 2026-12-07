@@ -850,7 +850,7 @@
     "description": "Link to request AI chat support for unsupported page"
   },
   "contextMenuParent": {
-    "message": "Esporta chat AI",
+    "message": "ACE - Esporta",
     "description": "Parent context menu item title"
   },
   "contextMenuCopyMarkdown": {
