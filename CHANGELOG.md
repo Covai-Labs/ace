@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.29.1](https://github.com/Covai-Labs/ace/compare/v1.29.0...v1.29.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **ci:** create OpenForge FRS release directly without non-existent list endpoint ([#247](https://github.com/Covai-Labs/ace/issues/247)) ([870e510](https://github.com/Covai-Labs/ace/commit/870e510fcfbc9623229d1606ce2185a1f304599a))
+* **export:** render math spans without bare dollar delimiters ([#249](https://github.com/Covai-Labs/ace/issues/249)) ([#251](https://github.com/Covai-Labs/ace/issues/251)) ([33486ae](https://github.com/Covai-Labs/ace/commit/33486ae91c8c98eaba45c742a92fccd63c60a816))
+* **formatters:** avoid parsing currency as inline math ([#249](https://github.com/Covai-Labs/ace/issues/249)) ([#250](https://github.com/Covai-Labs/ace/issues/250)) ([a1437a8](https://github.com/Covai-Labs/ace/commit/a1437a8f9cd43f164758bf8c4090ba614385019d))
+* **preview:** render math spans without bare dollar delimiters ([#249](https://github.com/Covai-Labs/ace/issues/249)) ([#252](https://github.com/Covai-Labs/ace/issues/252)) ([335f827](https://github.com/Covai-Labs/ace/commit/335f8270e0afec08551be5507eab1f86b5c04f73))
+
 ## [1.29.0](https://github.com/Covai-Labs/ace/compare/v1.28.0...v1.29.0) (2026-12-05)
 
 
