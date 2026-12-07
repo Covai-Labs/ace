@@ -98,11 +98,11 @@ Many exporters secretly send your chats to their cloud servers. ACE runs **entir
 
 ### 📄 Formats & Note Destinations
 
-| Type                | Destinations & Apps                                                                                                                                                                                                          | How It Works                                                                                                            |
-| :------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------- |
-| **Files**           | Markdown (`.md`), PDF, Word (`.doc`), HTML, PNG image, JSON ([Schema v1](schemas/export-v1.schema.json)), [Open-WebUI JSON](https://docs.openwebui.com/features/chat-conversations/data-controls/import-export/), Plain Text | Instant client-side download with intact LaTeX math (`$$...$$`), syntax highlighting & attachments                      |
-| **PKM Apps**        | [Obsidian](https://obsidian.md), [Logseq](https://logseq.com), [Bear](https://bear.app), [NotePlan](https://noteplan.co), [Drafts](https://getdrafts.com)                                                                    | 1-click URI scheme creates a note directly in your vault with pre-populated frontmatter                                 |
-| **Smart Clipboard** | [Notion](https://notion.so), Google Docs, Apple Notes, Word, Email                                                                                                                                                           | Dual-MIME copy places clean Markdown (`text/plain`) and rich styled HTML (`text/html`) on your clipboard simultaneously |
+| Type                | Destinations & Apps                                                                                                                                                                                                                 | How It Works                                                                                                            |
+| :------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------- |
+| **Files**           | Markdown (`.md`), PDF, Word (`.doc`), HTML, PNG image, JSON ([Schema v1](public/schemas/export-v1.schema.json)), [Open-WebUI JSON](https://docs.openwebui.com/features/chat-conversations/data-controls/import-export/), Plain Text | Instant client-side download with intact LaTeX math (`$$...$$`), syntax highlighting & attachments                      |
+| **PKM Apps**        | [Obsidian](https://obsidian.md), [Logseq](https://logseq.com), [Bear](https://bear.app), [NotePlan](https://noteplan.co), [Drafts](https://getdrafts.com)                                                                           | 1-click URI scheme creates a note directly in your vault with pre-populated frontmatter                                 |
+| **Smart Clipboard** | [Notion](https://notion.so), Google Docs, Apple Notes, Word, Email                                                                                                                                                                  | Dual-MIME copy places clean Markdown (`text/plain`) and rich styled HTML (`text/html`) on your clipboard simultaneously |
 
 ### 🤖 Supported AI Platforms & Continuation
 
@@ -208,7 +208,7 @@ ACE is powered by auditable, local-only open-source libraries:
 - **[decant-core](https://github.com/Covai-Labs/decant):** Our shared modular parsing engine for 18+ AI platforms and web articles.
 - **Sanitization & Markdown:** [DOMPurify](https://github.com/cure53/DOMPurify) for security sanitization and [Turndown.js](https://github.com/mixmark-io/turndown) for HTML to Markdown conversion.
 - **Math & Syntax Highlighting:** [KaTeX](https://github.com/KaTeX/KaTeX) for LaTeX rendering (`$$...$$` and `$...$`) and [Prism.js](https://github.com/PrismJS/prism) for code blocks.
-- **Standardized JSON Schema:** Emits normalized chat objects adhering to [Export Schema v1](schemas/export-v1.schema.json) preserving role trees, timestamps, model metadata, and reasoning traces (`<think>`) for programmatic workflows.
+- **Standardized JSON Schema:** Emits normalized chat objects adhering to [Export Schema v1](public/schemas/export-v1.schema.json) preserving role trees, timestamps, model metadata, and reasoning traces (`<think>`) for programmatic workflows.
 
 ```bash
 # Build from source

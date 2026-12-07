@@ -207,8 +207,8 @@ for msg in data["messages"]:
     </div>
     <p>
       The full schema definition is available in the repository at{' '}
-      <code>schemas/export-v1.schema.json</code>. You can use it with JSON Schema validators to
-      enforce structure in your own pipelines.
+      <code>public/schemas/export-v1.schema.json</code>. You can use it with JSON Schema validators
+      to enforce structure in your own pipelines.
     </p>
   </section>
 
@@ -361,7 +361,7 @@ for msg in data["messages"]:
       items={[
         {
           q: 'What does the JSON look like?',
-          a: 'The JSON has a top-level structure with schema_version, source, metadata, and messages fields. Each message has a role (user, assistant, system, tool, artifact, or unknown) and content in Markdown. The full schema definition is available at schemas/export-v1.schema.json in the GitHub repository.',
+          a: 'The JSON has a top-level structure with schema_version, source, metadata, and messages fields. Each message has a role (user, assistant, system, tool, artifact, or unknown) and content in Markdown. The full schema definition is available at public/schemas/export-v1.schema.json in the GitHub repository.',
         },
         {
           q: 'Can I import into databases?',
@@ -373,7 +373,7 @@ for msg in data["messages"]:
         },
         {
           q: 'Is there a schema definition?',
-          a: 'Yes. The JSON Schema v1 definition is published in the GitHub repository at schemas/export-v1.schema.json. You can use this file with JSON Schema validators in any language to enforce structure and catch anomalies in your data pipeline.',
+          a: 'Yes. The JSON Schema v1 definition is published in the GitHub repository at public/schemas/export-v1.schema.json. You can use this file with JSON Schema validators in any language to enforce structure and catch anomalies in your data pipeline.',
         },
         {
           q: 'How do I parse it in Python?',

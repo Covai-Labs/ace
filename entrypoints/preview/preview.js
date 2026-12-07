@@ -42,6 +42,7 @@ import 'prismjs/components/prism-json.min.js';
 import 'prismjs/components/prism-typescript.min.js';
 import 'prismjs/components/prism-go.min.js';
 import 'prismjs/components/prism-rust.min.js';
+import 'prismjs/components/prism-markup-templating.min.js';
 import 'prismjs/components/prism-php.min.js';
 import 'prismjs/components/prism-ruby.min.js';
 import 'prismjs/components/prism-sql.min.js';

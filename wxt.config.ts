@@ -13,6 +13,7 @@ const PRISM_LANGUAGES = [
   'typescript',
   'go',
   'rust',
+  'markup-templating',
   'php',
   'ruby',
   'sql',
