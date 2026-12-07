@@ -23,21 +23,21 @@ function getAsset(definedVal, relativePath) {
 
 export const katexCss = getAsset(
   typeof __KATEX_CSS__ !== 'undefined' ? __KATEX_CSS__ : undefined,
-  'content/lib/katex/katex.min.css',
+  'node_modules/katex/dist/katex.min.css',
 );
 export const katexJs = getAsset(
   typeof __KATEX_JS__ !== 'undefined' ? __KATEX_JS__ : undefined,
-  'content/lib/katex/katex.min.js',
+  'node_modules/katex/dist/katex.min.js',
 );
 export const autoRenderJs = getAsset(
   typeof __AUTO_RENDER_JS__ !== 'undefined' ? __AUTO_RENDER_JS__ : undefined,
-  'content/lib/katex/auto-render.min.js',
+  'node_modules/katex/dist/contrib/auto-render.min.js',
 );
 export const prismCss = getAsset(
   typeof __PRISM_CSS__ !== 'undefined' ? __PRISM_CSS__ : undefined,
-  'content/lib/prismjs/prism-tomorrow.min.css',
+  'node_modules/prismjs/themes/prism-tomorrow.min.css',
 );
 export const prismJs = getAsset(
   typeof __PRISM_JS__ !== 'undefined' ? __PRISM_JS__ : undefined,
-  'content/lib/prismjs/prism-bundle.js',
+  'node_modules/prismjs/prism.js',
 );

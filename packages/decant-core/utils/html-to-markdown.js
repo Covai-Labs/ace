@@ -12,7 +12,7 @@
  * @param {Object} options - Optional configuration for the conversion
  * @returns {string} Markdown formatted text
  */
-import TurndownService from "../lib/turndown.js";
+import TurndownService from "turndown";
 import { strikethrough, taskListItems } from "turndown-plugin-gfm";
 
 /**

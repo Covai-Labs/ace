@@ -2,11 +2,73 @@ import { defineConfig } from 'wxt';
 import fs from 'node:fs';
 import path from 'node:path';
 
+function buildPrismBundle() {
+  return [
+    fs.readFileSync('node_modules/prismjs/prism.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-c.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-cpp.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-csharp.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-java.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-python.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-bash.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-json.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-typescript.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-go.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-rust.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-markup-templating.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-php.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-ruby.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-sql.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-yaml.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-toml.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-markdown.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-latex.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-swift.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-kotlin.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-elixir.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-haskell.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-lua.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-matlab.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-diff.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-docker.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-nginx.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-r.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-scala.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-powershell.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-batch.min.js', 'utf8'),
+    fs.readFileSync('node_modules/prismjs/components/prism-ini.min.js', 'utf8'),
+  ].join('\n');
+}
+
 export default defineConfig({
   zip: {
     artifactTemplate: '{{name}}-{{browser}}.zip',
   },
   hooks: {
+    'build:publicAssets': (_wxt, files) => {
+      files.push(
+        {
+          absoluteSrc: path.resolve('node_modules/html2canvas/dist/html2canvas.min.js'),
+          relativeDest: 'content/lib/html2canvas.min.js',
+        },
+        {
+          absoluteSrc: path.resolve('node_modules/katex/dist/katex.min.css'),
+          relativeDest: 'content/lib/katex/katex.min.css',
+        },
+        {
+          absoluteSrc: path.resolve('node_modules/prismjs/themes/prism-tomorrow.min.css'),
+          relativeDest: 'content/lib/prismjs/prism-tomorrow.min.css',
+        },
+      );
+      for (const file of fs.readdirSync('node_modules/katex/dist/fonts')) {
+        if (file.endsWith('.woff2')) {
+          files.push({
+            absoluteSrc: path.resolve('node_modules/katex/dist/fonts', file),
+            relativeDest: `content/lib/katex/fonts/${file}`,
+          });
+        }
+      }
+    },
     'zip:start': (wxt) => {
       if (wxt.config.browser === 'chrome') {
         wxt.config.zip.artifactTemplate = '{{name}}-chromium.zip';
@@ -30,20 +92,16 @@ export default defineConfig({
   vite: () => ({
     define: {
       __KATEX_CSS__: JSON.stringify(
-        fs.readFileSync(path.resolve('content/lib/katex/katex.min.css'), 'utf8'),
+        fs.readFileSync('node_modules/katex/dist/katex.min.css', 'utf8'),
       ),
-      __KATEX_JS__: JSON.stringify(
-        fs.readFileSync(path.resolve('content/lib/katex/katex.min.js'), 'utf8'),
-      ),
+      __KATEX_JS__: JSON.stringify(fs.readFileSync('node_modules/katex/dist/katex.min.js', 'utf8')),
       __AUTO_RENDER_JS__: JSON.stringify(
-        fs.readFileSync(path.resolve('content/lib/katex/auto-render.min.js'), 'utf8'),
+        fs.readFileSync('node_modules/katex/dist/contrib/auto-render.min.js', 'utf8'),
       ),
       __PRISM_CSS__: JSON.stringify(
-        fs.readFileSync(path.resolve('content/lib/prismjs/prism-tomorrow.min.css'), 'utf8'),
+        fs.readFileSync('node_modules/prismjs/themes/prism-tomorrow.min.css', 'utf8'),
       ),
-      __PRISM_JS__: JSON.stringify(
-        fs.readFileSync(path.resolve('content/lib/prismjs/prism-bundle.js'), 'utf8'),
-      ),
+      __PRISM_JS__: JSON.stringify(buildPrismBundle()),
     },
     build: {
       modulePreload: false,
