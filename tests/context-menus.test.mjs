@@ -57,6 +57,10 @@ test('entrypoints/background.js sets up context menus with documentUrlPatterns a
   assert.match(bg, /ai-exporter-download-markdown/);
   assert.match(bg, /ai-exporter-open-preview/);
   assert.match(bg, /ai-exporter-transfer-root/);
+  assert.match(
+    bg,
+    /id:\s*['"]ai-exporter-transfer-root['"],\s*[\s\S]*?parentId:\s*['"]ai-exporter-root['"]/,
+  );
   assert.match(bg, /ai-exporter-transfer-\$\{target\.id\}/);
   assert.match(bg, /handleTransferContextMenu/);
   assert.match(bg, /chrome\.contextMenus\.onClicked\.addListener/);

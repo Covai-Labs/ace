@@ -175,9 +175,10 @@ export default defineBackground(() => {
         documentUrlPatterns: SUPPORTED_DOCUMENT_URL_PATTERNS,
       });
 
-      // Root item: Send to AI
+      // Submenu item: Send to AI (nested under root so Chrome shows the short root title)
       chrome.contextMenus.create({
         id: 'ai-exporter-transfer-root',
+        parentId: 'ai-exporter-root',
         title: sendToAITitle,
         contexts: ['page', 'selection'],
         documentUrlPatterns: SUPPORTED_DOCUMENT_URL_PATTERNS,
