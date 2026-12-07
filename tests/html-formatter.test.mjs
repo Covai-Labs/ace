@@ -1,43 +1,10 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 import { parseHTML } from 'linkedom';
 
 async function importFormatter() {
-  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-chat-exporter-'));
-  await fs.mkdir(path.join(tempDir, 'content', 'formatters'), { recursive: true });
-  await fs.mkdir(path.join(tempDir, 'content', 'utils'), { recursive: true });
-  await fs.mkdir(path.join(tempDir, 'content', 'lib'), { recursive: true });
-  await fs.writeFile(path.join(tempDir, 'package.json'), '{"type":"module"}');
-  await fs.copyFile(
-    path.resolve('content/formatters/base.js'),
-    path.join(tempDir, 'content', 'formatters', 'base.js'),
-  );
-  await fs.copyFile(
-    path.resolve('content/utils/sanitizer.js'),
-    path.join(tempDir, 'content', 'utils', 'sanitizer.js'),
-  );
-  await fs.copyFile(
-    path.resolve('content/lib/purify.es.js'),
-    path.join(tempDir, 'content', 'lib', 'purify.es.js'),
-  );
-  await fs.copyFile(
-    path.resolve('content/lib/assets.js'),
-    path.join(tempDir, 'content', 'lib', 'assets.js'),
-  );
-  await fs.copyFile(
-    path.resolve('content/formatters/dil.js'),
-    path.join(tempDir, 'content', 'formatters', 'dil.js'),
-  );
-  await fs.copyFile(
-    path.resolve('content/formatters/html.js'),
-    path.join(tempDir, 'content', 'formatters', 'html.js'),
-  );
-
-  return import(path.join(tempDir, 'content', 'formatters', 'html.js'));
+  return import('../content/formatters/html.js');
 }
 
 test('HTML formatter returns correct file extension and MIME type', async () => {

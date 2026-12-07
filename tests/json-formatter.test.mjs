@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-const schemaPath = path.resolve('schemas/export-v1.schema.json');
+const schemaPath = path.resolve('public/schemas/export-v1.schema.json');
 
 async function importFormatter() {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ai-chat-exporter-'));

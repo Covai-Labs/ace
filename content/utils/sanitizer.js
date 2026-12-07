@@ -1,4 +1,4 @@
-import DOMPurifyFactory from '../lib/purify.es.js';
+import DOMPurifyFactory from 'dompurify';
 
 let purifyInstance = null;
 

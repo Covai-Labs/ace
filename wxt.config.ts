@@ -2,11 +2,78 @@ import { defineConfig } from 'wxt';
 import fs from 'node:fs';
 import path from 'node:path';
 
+const PRISM_LANGUAGES = [
+  'c',
+  'cpp',
+  'csharp',
+  'java',
+  'python',
+  'bash',
+  'json',
+  'typescript',
+  'go',
+  'rust',
+  'php',
+  'ruby',
+  'sql',
+  'yaml',
+  'toml',
+  'markdown',
+  'latex',
+  'swift',
+  'kotlin',
+  'elixir',
+  'haskell',
+  'lua',
+  'matlab',
+  'diff',
+  'docker',
+  'nginx',
+  'r',
+  'scala',
+  'powershell',
+  'batch',
+  'ini',
+];
+
+function buildPrismBundle() {
+  const core = fs.readFileSync(path.resolve('node_modules/prismjs/prism.js'), 'utf8');
+  const langs = PRISM_LANGUAGES.map((lang) =>
+    fs.readFileSync(path.resolve(`node_modules/prismjs/components/prism-${lang}.min.js`), 'utf8'),
+  ).join('\n');
+  return `${core}\n${langs}`;
+}
+
 export default defineConfig({
   zip: {
     artifactTemplate: '{{name}}-{{browser}}.zip',
   },
   hooks: {
+    'build:publicAssets': (_wxt, files) => {
+      files.push(
+        {
+          absoluteSrc: path.resolve('node_modules/html2canvas/dist/html2canvas.min.js'),
+          relativeDest: 'content/lib/html2canvas.min.js',
+        },
+        {
+          absoluteSrc: path.resolve('node_modules/katex/dist/katex.min.css'),
+          relativeDest: 'content/lib/katex/katex.min.css',
+        },
+        {
+          absoluteSrc: path.resolve('node_modules/prismjs/themes/prism-tomorrow.min.css'),
+          relativeDest: 'content/lib/prismjs/prism-tomorrow.min.css',
+        },
+      );
+      const fontsDir = path.resolve('node_modules/katex/dist/fonts');
+      for (const file of fs.readdirSync(fontsDir)) {
+        if (file.endsWith('.woff2')) {
+          files.push({
+            absoluteSrc: path.join(fontsDir, file),
+            relativeDest: `content/lib/katex/fonts/${file}`,
+          });
+        }
+      }
+    },
     'zip:start': (wxt) => {
       if (wxt.config.browser === 'chrome') {
         wxt.config.zip.artifactTemplate = '{{name}}-chromium.zip';
@@ -30,20 +97,18 @@ export default defineConfig({
   vite: () => ({
     define: {
       __KATEX_CSS__: JSON.stringify(
-        fs.readFileSync(path.resolve('content/lib/katex/katex.min.css'), 'utf8'),
+        fs.readFileSync(path.resolve('node_modules/katex/dist/katex.min.css'), 'utf8'),
       ),
       __KATEX_JS__: JSON.stringify(
-        fs.readFileSync(path.resolve('content/lib/katex/katex.min.js'), 'utf8'),
+        fs.readFileSync(path.resolve('node_modules/katex/dist/katex.min.js'), 'utf8'),
       ),
       __AUTO_RENDER_JS__: JSON.stringify(
-        fs.readFileSync(path.resolve('content/lib/katex/auto-render.min.js'), 'utf8'),
+        fs.readFileSync(path.resolve('node_modules/katex/dist/contrib/auto-render.min.js'), 'utf8'),
       ),
       __PRISM_CSS__: JSON.stringify(
-        fs.readFileSync(path.resolve('content/lib/prismjs/prism-tomorrow.min.css'), 'utf8'),
+        fs.readFileSync(path.resolve('node_modules/prismjs/themes/prism-tomorrow.min.css'), 'utf8'),
       ),
-      __PRISM_JS__: JSON.stringify(
-        fs.readFileSync(path.resolve('content/lib/prismjs/prism-bundle.js'), 'utf8'),
-      ),
+      __PRISM_JS__: JSON.stringify(buildPrismBundle()),
     },
     build: {
       modulePreload: false,
