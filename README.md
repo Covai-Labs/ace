@@ -43,7 +43,7 @@ _100% Free. 100% Local in your browser. Zero accounts, zero cloud servers._
 
 <div align="center">
 
-### 🎬 See ACE in Action
+### See ACE in Action
 
 <a href="https://www.youtube.com/watch?v=5V2EZqDkUnU" target="_blank">
   <img src=".github/assets/demo-thumbnail.jpg" alt="Watch ACE 1-Minute Walkthrough on YouTube" width="85%" />
@@ -59,7 +59,7 @@ _100% Free. 100% Local in your browser. Zero accounts, zero cloud servers._
 
 <a id="features"></a>
 
-## ✨ Why People Switch to ACE
+## Why People Switch to ACE
 
 <div align="center">
 
@@ -68,19 +68,19 @@ _100% Free. 100% Local in your browser. Zero accounts, zero cloud servers._
 
 </div>
 
-### 🔄 Switch AI Mid-Conversation
+### Switch AI Mid-Conversation
 
 Hit a message limit on Claude? Start in ChatGPT and click **Continue in Claude / Gemini / DeepSeek**. ACE moves your entire conversation over automatically—no manual copy-pasting required.
 
-### 📝 Clean Notes & Intact Math
+### Clean Notes & Intact Math
 
 Exports clean Markdown, PDF, or Word docs with intact code blocks, tables, and **LaTeX math equations** (`$$...$$` and `$...$`). Send in 1 click straight to **Obsidian, Logseq, or Bear**, or paste cleanly into **Notion**.
 
-### 📸 Pretty Screenshots & Selective Export
+### Pretty Screenshots & Selective Export
 
 Preview chats in **Dark, Light, or Solarized** themes. Uncheck messages you don't need, and export a crisp **PNG image** or print-ready **PDF** with complete syntax highlighting.
 
-### 🔒 100% Offline in Your Browser
+### 100% Offline in Your Browser
 
 Many exporters secretly send your chats to their cloud servers. ACE runs **entirely inside your browser**. Zero servers, zero telemetry, zero accounts, and zero subscriptions.
 
@@ -94,9 +94,9 @@ Many exporters secretly send your chats to their cloud servers. ACE runs **entir
 
 <a id="supported-platforms"></a>
 
-## 🌐 Supported Platforms & Destinations
+## Supported Platforms & Destinations
 
-### 📄 Formats & Note Destinations
+### Formats & Note Destinations
 
 | Type                | Destinations & Apps                                                                                                                                                                                                                 | How It Works                                                                                                            |
 | :------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------- |
@@ -104,7 +104,7 @@ Many exporters secretly send your chats to their cloud servers. ACE runs **entir
 | **PKM Apps**        | [Obsidian](https://obsidian.md), [Logseq](https://logseq.com), [Bear](https://bear.app), [NotePlan](https://noteplan.co), [Drafts](https://getdrafts.com)                                                                           | 1-click URI scheme creates a note directly in your vault with pre-populated frontmatter                                 |
 | **Smart Clipboard** | [Notion](https://notion.so), Google Docs, Apple Notes, Word, Email                                                                                                                                                                  | Dual-MIME copy places clean Markdown (`text/plain`) and rich styled HTML (`text/html`) on your clipboard simultaneously |
 
-### 🤖 Supported AI Platforms & Continuation
+### Supported AI Platforms & Continuation
 
 | Capability                            | Supported Platforms                                                                                                                                                                                                                                                                                                                                                                                                                              | Features                                                                                              |
 | :------------------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------- |
@@ -113,7 +113,7 @@ Many exporters secretly send your chats to their cloud servers. ACE runs **entir
 
 ---
 
-## 🚀 How It Works (3 Clicks)
+## How It Works (3 Clicks)
 
 _Trusted by thousands of active users across Chrome, Firefox, and Edge._
 
@@ -125,7 +125,7 @@ _Trusted by thousands of active users across Chrome, Firefox, and Edge._
 
 <a id="chat-continuation"></a>
 
-## 🔄 Cross-Model Chat Continuation
+## Cross-Model Chat Continuation
 
 Chat Continuation is the feature that sets AI Chat Exporter apart from every other exporter — it lets you hand off a live conversation from one AI to another in a single click, with full context preserved.
 
@@ -147,12 +147,12 @@ Gemini   ──►  [ Export + Inject ]  ──►  DeepSeek  (or any supported 
 
 <a id="permissions"></a>
 
-## 🛠️ Technical Details, Permissions & Privacy Audit
+## Technical Details, Permissions & Privacy Audit
 
 _Click any section below to expand permissions, manual installation, or developer architecture:_
 
 <details>
-<summary><b>🔐 Why Does ACE Need Browser Permissions? (100% Offline Guarantee)</b></summary>
+<summary><b>Why Does ACE Need Browser Permissions? (100% Offline Guarantee)</b></summary>
 <br>
 
 Most AI exporters and extensions send your chat history or API calls to third-party backend servers. **AI Chat Exporter is 100% local:**
@@ -177,7 +177,7 @@ Zero external analytics endpoints. Zero remote dependencies. Zero outbound netwo
 </details>
 
 <details>
-<summary><b>📦 Manual / Unpacked Installation (.ZIP)</b></summary>
+<summary><b>Manual / Unpacked Installation (.ZIP)</b></summary>
 <br>
 
 ### Chrome / Edge / Brave / Chromium
@@ -199,7 +199,7 @@ Zero external analytics endpoints. Zero remote dependencies. Zero outbound netwo
 </details>
 
 <details>
-<summary><b>🏗️ Architecture, Stack & JSON Schema v1</b></summary>
+<summary><b>Architecture, Stack & JSON Schema v1</b></summary>
 <br>
 
 ACE is powered by auditable, local-only open-source libraries:
@@ -229,7 +229,7 @@ npm run build:firefox       # Firefox (.output/firefox-mv3)
 
 ---
 
-## 🤝 Contributing
+## Contributing
 
 Contributions are welcome! If an AI chat interface updates its DOM or you want to add support for a new platform, see the [Development Guide](DEVELOPMENT.md) for build steps, parser guidelines, and the test harness.
 
@@ -238,7 +238,7 @@ Contributions are welcome! If an AI chat interface updates its DOM or you want t
 
 </br>
 
-### 🌐 Translations & Localization
+### Translations & Localization
 
 Help translate AI Chat Exporter into your language! All translations are managed through [Weblate](https://hosted.weblate.org/projects/ace/):
 
@@ -252,7 +252,7 @@ You can contribute translations directly in your browser without writing code or
 
 <a id="sponsor"></a>
 
-## ☕ Back Independent Development
+## Back Independent Development
 
 AI Chat Exporter is developed and maintained by an independent solo developer. Unlike cloud scrapers, the extension and its chat processing run 100% locally in your browser with zero tracking, telemetry, or remote servers.
 
@@ -273,7 +273,7 @@ Because AI platforms constantly push layout updates that break DOM extraction, k
 
 ---
 
-## 📜 License
+## License
 
 This software is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0-only)** with an additional **FOSS Linking Exception**. See [LICENSE](LICENSE) for the full AGPL-3.0 license text and [FOSS-EXCEPTION.md](FOSS-EXCEPTION.md) for exception permissions and commercial licensing details.
 
@@ -283,7 +283,7 @@ Sample test fixtures located in [`tests/fixtures/`](tests/fixtures/) consist of 
 
 ---
 
-## 🙏 Acknowledgments
+## Acknowledgments
 
 - [decant-core](https://github.com/Covai-Labs/decant) — Shared parser engine and intelligent article extraction.
 - [Turndown.js](https://github.com/mixmark-io/turndown) — HTML to Markdown conversion.
