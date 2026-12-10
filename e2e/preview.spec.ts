@@ -1,5 +1,4 @@
 import { test, expect } from './fixtures';
-import { readFile } from 'node:fs/promises';
 
 const MOCK_CONVERSATION = {
   platform: 'ChatGPT',
@@ -32,16 +31,23 @@ test.describe('Preview Workspace', () => {
       await setStorage('sync', { pageBreakPerPrompt: true, splitLongPng: false });
       const page = await openExtensionPage('preview.html?export_format=png');
       await page.evaluate(() => {
-        (window as any).html2canvas = async (element: HTMLElement) => ({
-          toBlob: (callback: (blob: Blob) => void) =>
-            callback(new Blob([element.className], { type: 'image/png' })),
+        Object.assign(window, {
+          html2canvas: (element: HTMLElement) =>
+            Promise.resolve({
+              toBlob: (callback: BlobCallback) => {
+                callback(new Blob([element.className], { type: 'image/png' }));
+              },
+            }),
         });
       });
       await expect(page.locator('#format-tabs')).toHaveValue('png');
       const downloadPromise = page.waitForEvent('download');
       await page.locator('#download-btn').click();
       const download = await downloadPromise;
-      expect(await readFile((await download.path())!, 'utf8')).toBe('container');
+      const stream = await download.createReadStream();
+      const chunks: Buffer[] = [];
+      for await (const chunk of stream) chunks.push(chunk);
+      expect(Buffer.concat(chunks).toString()).toBe('container');
     });
   }
 
@@ -57,9 +63,13 @@ test.describe('Preview Workspace', () => {
     await setStorage('sync', { pageBreakPerPrompt: false, splitLongPng: false });
     const page = await openExtensionPage('preview.html?export_format=png');
     await page.evaluate(() => {
-      (window as any).html2canvas = async () => ({
-        toBlob: (callback: (blob: Blob) => void) =>
-          callback(new Blob(['image'], { type: 'image/png' })),
+      Object.assign(window, {
+        html2canvas: () =>
+          Promise.resolve({
+            toBlob: (callback: BlobCallback) => {
+              callback(new Blob(['image'], { type: 'image/png' }));
+            },
+          }),
       });
     });
     await expect(page.locator('#format-tabs')).toHaveValue('png');
