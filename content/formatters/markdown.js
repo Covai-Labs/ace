@@ -281,6 +281,9 @@ export class MarkdownFormatter extends ExportFormatter {
       if (isWebArticle || isArticleRole) {
         output += `${processedContent}\n\n`;
       } else {
+        if (options.pageBreakPerPrompt && msg.role === 'User' && msgIndex > 0) {
+          output += '-----\n\n';
+        }
         output += `## ${headingTextFor(msg, msgIndex)}:\n`;
         output += `${processedContent}\n\n`;
       }
