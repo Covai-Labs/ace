@@ -5,6 +5,7 @@ import { OpenWebUIFormatter } from '../../content/formatters/openwebui.js';
 import { HtmlFormatter } from '../../content/formatters/html.js';
 import { DocFormatter } from '../../content/formatters/doc.js';
 import { ImageFormatter } from '../../content/formatters/image.js';
+import { getPromptBreakIndices, isArticleConversation } from '../../content/formatters/base.js';
 import {
   ContinuationFormatter,
   stripEncodedImages,
@@ -1498,7 +1499,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
           const requestedScale = isHighQuality ? 2 : 1;
           const needsSplit =
-            exportOptions.pageBreakPerPrompt ||
+            (exportOptions.pageBreakPerPrompt &&
+              !isArticleConversation(activeConv) &&
+              getPromptBreakIndices(activeConv?.messages).size > 0) ||
             (isSplitLongPng &&
               container &&
               typeof imageFormatter.calculateSafeScale === 'function' &&
