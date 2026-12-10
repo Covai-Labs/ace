@@ -63,6 +63,8 @@ test.describe('Visual Regression', () => {
     // Lock dimensions across environments to eliminate headless subpixel/scrollbar width variances
     await messageCard.evaluate((el) => {
       el.style.width = '496px';
+      el.style.minWidth = '496px';
+      el.style.maxWidth = '496px';
       el.style.boxSizing = 'border-box';
     });
 
