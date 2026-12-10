@@ -17,6 +17,12 @@ test('Markdown page breaks separate subsequent prompts only when enabled', () =>
   assert.equal((enabled.match(/^-----$/gm) || []).length, 1);
   assert.doesNotMatch(formatter.format(conversation), /^-----$/m);
   assert.doesNotMatch(formatter.format(conversation, { pageBreakPerPrompt: false }), /^-----$/m);
+  const startsWithResponse = {
+    messages: [{ role: 'Assistant', content: 'Intro' }, ...conversation.messages],
+  };
+  const output = formatter.format(startsWithResponse, { pageBreakPerPrompt: true });
+  assert.doesNotMatch(output, /Intro\n\n-----/);
+  assert.equal((output.match(/^-----$/gm) || []).length, 1);
 });
 
 test('MarkdownFormatter includes top site link, platform source, hyperlinked URL, and omits missing fields', () => {
