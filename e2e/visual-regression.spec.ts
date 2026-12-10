@@ -60,7 +60,15 @@ test.describe('Visual Regression', () => {
     const messageCard = iframe.locator('.message-card').last();
     await expect(messageCard).toBeVisible({ timeout: 10000 });
 
-    // Lock dimensions across environments to eliminate headless subpixel/scrollbar width variances
+    // Lock dimensions and origin across environments to eliminate subpixel iframe/scrollbar variances
+    await page.locator('#preview-rendered').evaluate((iframeEl) => {
+      iframeEl.style.position = 'fixed';
+      iframeEl.style.left = '0px';
+      iframeEl.style.top = '0px';
+      iframeEl.style.width = '600px';
+      iframeEl.style.height = '600px';
+      iframeEl.style.border = '0';
+    });
     await messageCard.evaluate((el) => {
       el.ownerDocument.body.style.alignItems = 'flex-start';
       el.style.width = '496px';
