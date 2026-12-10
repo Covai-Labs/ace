@@ -655,7 +655,7 @@ ${prismJs}
       margin-bottom: 0;
     }
 
-    .message-content ul,
+    .message-content ul:not(.task-list),
     .message-content ol {
       margin: 0.5rem 0;
       padding-left: 1.5rem;
@@ -666,15 +666,15 @@ ${prismJs}
       margin: 0.25rem 0;
     }
 
-    .message-content ul {
+    .message-content ul:not(.task-list) {
       list-style-type: disc;
     }
 
-    .message-content ul ul {
+    .message-content ul:not(.task-list) ul:not(.task-list) {
       list-style-type: circle;
     }
 
-    .message-content ul ul ul {
+    .message-content ul:not(.task-list) ul:not(.task-list) ul:not(.task-list) {
       list-style-type: square;
     }
 
@@ -823,9 +823,15 @@ ${DIL_STYLES}
     .task-list-item {
       list-style: none;
       display: flex;
+      flex-wrap: wrap;
       align-items: baseline;
       gap: 0.5rem;
       margin: 0.35rem 0;
+    }
+
+    .task-list-item > ul,
+    .task-list-item > ol {
+      flex-basis: 100%;
     }
 
     .task-checkbox {
