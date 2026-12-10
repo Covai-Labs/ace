@@ -128,7 +128,7 @@
     "description": "PDF format dropdown option"
   },
   "pngWarning": {
-    "message": "⚠️ L'esportazione PNG su chat lunghe può richiedere 1-2 minuti. Considera PDF o Markdown per un export immediato.",
+    "message": "⚠️ L’esportazione PNG di chat lunghe può richiedere 1–2 minuti. In Opzioni, «Interruzione di pagina per prompt» divide dal secondo prompt; «Dividi PNG lunghi» divide le immagini troppo grandi. Più immagini vengono scaricate in uno ZIP.",
     "description": "Warning message when PNG format is selected"
   },
   "includeImages": {
