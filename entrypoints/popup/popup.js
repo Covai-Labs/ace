@@ -36,6 +36,17 @@ function setBtnLabel(btn, text) {
   }
 }
 
+function closePopupIfNotEmbedded() {
+  if (!document.documentElement.classList.contains('in-iframe')) {
+    window.close();
+  }
+}
+
+async function openTabAndClose(url) {
+  await chrome.tabs.create({ url, active: true });
+  closePopupIfNotEmbedded();
+}
+
 function applyTheme(theme) {
   if (theme && theme !== 'system') {
     document.documentElement.setAttribute('data-theme', theme);
@@ -149,7 +160,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         requestSupportBtn.onclick = (e) => {
           e.preventDefault();
           const issueUrl = buildPlatformSupportIssueUrl(pageUrl || tab?.url || '');
-          chrome.tabs.create({ url: issueUrl });
+          void openTabAndClose(issueUrl);
         };
       }
     } else if (parserModeSelect) {
@@ -255,20 +266,66 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  const mobileBanner = document.getElementById('mobile-experimental-banner');
+  const mobileDismissBtn = document.getElementById('mobile-notice-dismiss');
+  if (mobileBanner) {
+    const isAndroidRuntime = await (async () => {
+      try {
+        if (typeof chrome !== 'undefined' && chrome.runtime?.getPlatformInfo) {
+          const info = await chrome.runtime.getPlatformInfo();
+          return info?.os === 'android';
+        }
+      } catch {
+        // Ignore
+      }
+      return /Android/i.test(navigator.userAgent || '');
+    })();
+
+    if (isAndroidRuntime) {
+      let dismissed = false;
+      try {
+        if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+          const res = await chrome.storage.local.get('mobileNoticeDismissed');
+          dismissed = Boolean(res?.mobileNoticeDismissed);
+        }
+      } catch {
+        // Ignore
+      }
+      if (!dismissed) {
+        mobileBanner.classList.remove('hidden');
+      }
+      if (mobileDismissBtn) {
+        mobileDismissBtn.addEventListener('click', () => {
+          mobileBanner.classList.add('hidden');
+          try {
+            if (typeof chrome !== 'undefined' && chrome.storage?.local) {
+              void chrome.storage.local.set({ mobileNoticeDismissed: true });
+            }
+          } catch {
+            // Ignore
+          }
+        });
+      }
+    }
+  }
+
   const supportBtn = document.getElementById('support-btn');
   if (supportBtn) {
     supportBtn.addEventListener('click', () => {
-      chrome.tabs.create({ url: chrome.runtime.getURL('options.html#love') });
+      void openTabAndClose(chrome.runtime.getURL('options.html#love'));
     });
   }
 
   const openOptionsBtn = document.getElementById('open-options-btn');
   if (openOptionsBtn) {
-    openOptionsBtn.addEventListener('click', () => {
+    openOptionsBtn.addEventListener('click', async () => {
       if (chrome.runtime.openOptionsPage) {
-        chrome.runtime.openOptionsPage();
+        await chrome.runtime.openOptionsPage();
+        if (!document.documentElement.classList.contains('in-iframe')) {
+          window.close();
+        }
       } else {
-        chrome.tabs.create({ url: chrome.runtime.getURL('options.html') });
+        await openTabAndClose(chrome.runtime.getURL('options.html'));
       }
     });
   }
@@ -292,7 +349,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     reportIssueLink.addEventListener('click', (e) => {
       e.preventDefault();
       const issueUrl = 'https://github.com/Covai-Labs/ace/issues/new?template=bug_report.md';
-      chrome.tabs.create({ url: issueUrl });
+      void openTabAndClose(issueUrl);
     });
   }
 
@@ -302,9 +359,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     copilotRedirectBtn.addEventListener('click', async () => {
       if (tab && tab.url) {
         const targetUrl = tab.url.replace('copilot.microsoft.com', 'copilot.com');
-        chrome.tabs.create({ url: targetUrl });
+        await openTabAndClose(targetUrl);
       } else {
-        chrome.tabs.create({ url: 'https://copilot.com/' });
+        await openTabAndClose('https://copilot.com/');
       }
     });
   }
@@ -823,13 +880,14 @@ document.addEventListener('DOMContentLoaded', async () => {
           });
 
           const formatCode = format === 'markdown' ? 'md' : format;
+          setStatus('ready', t('statusExportSuccess') || 'Export Successful!');
           await chrome.tabs.create({
             url:
               chrome.runtime.getURL('preview.html') +
               `?export_format=${encodeURIComponent(formatCode)}`,
+            active: true,
           });
-
-          setStatus('ready', t('statusExportSuccess') || 'Export Successful!');
+          closePopupIfNotEmbedded();
         } else {
           setStatus(
             'error',
@@ -962,13 +1020,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const activeFormat = formatSelect ? formatSelect.value : 'markdown';
         const formatCode = activeFormat === 'markdown' ? 'md' : activeFormat;
+        setStatus('ready', t('statusOpenedInTab') || 'Opened in New Tab!');
         await chrome.tabs.create({
           url:
             chrome.runtime.getURL('preview.html') +
             `?export_format=${encodeURIComponent(formatCode)}`,
+          active: true,
         });
-
-        setStatus('ready', t('statusOpenedInTab') || 'Opened in New Tab!');
+        closePopupIfNotEmbedded();
       } else {
         setStatus('error', 'Preview Failed: ' + (response?.error || 'Unknown'));
       }
