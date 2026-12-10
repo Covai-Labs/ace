@@ -7,6 +7,19 @@ async function importFormatter() {
   return import('../content/formatters/html.js');
 }
 
+test('HTML page breaks start at the second prompt', async () => {
+  const { HtmlFormatter } = await importFormatter();
+  const formatter = new HtmlFormatter();
+  const messages = ['Assistant', 'User', 'Assistant', 'User'].map((role) => ({
+    role,
+    content: role,
+  }));
+  const enabled = formatter.format({ messages }, { pageBreakPerPrompt: true });
+  assert.match(enabled, /id="msg-card-3"[^>]*page-break-before/);
+  assert.doesNotMatch(enabled, /id="msg-card-1"[^>]*page-break-before/);
+  assert.doesNotMatch(formatter.format({ messages }), /id="msg-card-3"[^>]*page-break-before/);
+});
+
 test('HTML formatter returns correct file extension and MIME type', async () => {
   const { HtmlFormatter } = await importFormatter();
   const formatter = new HtmlFormatter();

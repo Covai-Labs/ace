@@ -8,6 +8,7 @@ import {
   shouldIncludeTimestamps,
   formatMessageTimestamp,
   getOmittedAttachmentsSuffix,
+  getPromptBreakIndices,
 } from './base.js';
 import { markdownToHtml, escapeHtml, sanitizeUrl } from './html.js';
 import { sanitizeHtml } from '../utils/sanitizer.js';
@@ -15,6 +16,7 @@ import { sanitizeHtml } from '../utils/sanitizer.js';
 export class DocFormatter extends ExportFormatter {
   format(conversation, options = {}) {
     const { title, messages } = conversation;
+    const promptBreaks = options.pageBreakPerPrompt ? getPromptBreakIndices(messages) : new Set();
     const now = new Date();
     const formattedDate = `${now.getMonth() + 1}/${now.getDate()}/${now.getFullYear()} ${now.toLocaleTimeString('en-US', { hour12: false })}`;
 
@@ -103,7 +105,7 @@ export class DocFormatter extends ExportFormatter {
               .replace(/<svg[^>]*>[\s\S]*?<\/svg>/gi, '');
 
             return `
-        <div id="msg-card-${idx}" class="message-card ${roleClass}">
+        <div id="msg-card-${idx}" class="message-card ${roleClass}"${promptBreaks.has(idx) ? ' style="page-break-before: always;"' : ''}>
           <div class="message-header">
             <span class="message-avatar">${avatarText}</span>
             <span>${escapeHtml(displayName)}${dateSuffix}</span>
