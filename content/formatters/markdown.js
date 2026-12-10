@@ -268,6 +268,7 @@ export class MarkdownFormatter extends ExportFormatter {
       }
     });
 
+    let seenPrompt = false;
     messages.forEach((msg, msgIndex) => {
       const isArticleRole = msg.role === 'Article' || msg.role === 'Web Article';
       const normalized = normalizeLatexMath(msg.content);
@@ -281,6 +282,10 @@ export class MarkdownFormatter extends ExportFormatter {
       if (isWebArticle || isArticleRole) {
         output += `${processedContent}\n\n`;
       } else {
+        if (options.pageBreakPerPrompt && msg.role === 'User' && seenPrompt) {
+          output += '-----\n\n';
+        }
+        if (msg.role === 'User') seenPrompt = true;
         output += `## ${headingTextFor(msg, msgIndex)}:\n`;
         output += `${processedContent}\n\n`;
       }

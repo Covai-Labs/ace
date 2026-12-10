@@ -2,6 +2,29 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MarkdownFormatter } from '../content/formatters/markdown.js';
 
+test('Markdown page breaks separate subsequent prompts only when enabled', () => {
+  const formatter = new MarkdownFormatter();
+  const conversation = {
+    messages: [
+      { role: 'User', content: 'First question' },
+      { role: 'Assistant', content: 'First answer' },
+      { role: 'User', content: 'Second question' },
+      { role: 'Assistant', content: 'Second answer' },
+    ],
+  };
+  const enabled = formatter.format(conversation, { pageBreakPerPrompt: true });
+  assert.match(enabled, /First answer\n\n-----\n\n## Prompt:\nSecond question/);
+  assert.equal((enabled.match(/^-----$/gm) || []).length, 1);
+  assert.doesNotMatch(formatter.format(conversation), /^-----$/m);
+  assert.doesNotMatch(formatter.format(conversation, { pageBreakPerPrompt: false }), /^-----$/m);
+  const startsWithResponse = {
+    messages: [{ role: 'Assistant', content: 'Intro' }, ...conversation.messages],
+  };
+  const output = formatter.format(startsWithResponse, { pageBreakPerPrompt: true });
+  assert.doesNotMatch(output, /Intro\n\n-----/);
+  assert.equal((output.match(/^-----$/gm) || []).length, 1);
+});
+
 test('MarkdownFormatter includes top site link, platform source, hyperlinked URL, and omits missing fields', () => {
   const formatter = new MarkdownFormatter();
 
