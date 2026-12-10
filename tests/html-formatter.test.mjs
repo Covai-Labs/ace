@@ -817,3 +817,16 @@ test('HTML formatter switches list type at the same indentation level', async ()
 
   assert.equal(html, '<ul>\n<li>Bullet item</li>\n</ul>\n<ol>\n<li>Ordered item</li>\n</ol>\n');
 });
+
+test('HTML formatter does not import external Google Fonts (Issue #258)', async () => {
+  const { HtmlFormatter } = await importFormatter();
+  const formatter = new HtmlFormatter();
+
+  const output = formatter.format({
+    title: 'Offline Export',
+    messages: [{ role: 'User', content: 'Hello' }],
+  });
+
+  assert.ok(!output.includes('fonts.googleapis.com'));
+  assert.ok(!output.includes('fonts.gstatic.com'));
+});
