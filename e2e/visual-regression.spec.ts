@@ -71,9 +71,12 @@ test.describe('Visual Regression', () => {
     });
     await messageCard.evaluate((el) => {
       el.ownerDocument.body.style.alignItems = 'flex-start';
+      const container = el.ownerDocument.querySelector('.container');
+      if (container) container.style.padding = '0';
       el.style.width = '496px';
       el.style.minWidth = '496px';
       el.style.maxWidth = '496px';
+      el.style.overflow = 'hidden';
       el.style.boxSizing = 'border-box';
     });
 
