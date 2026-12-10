@@ -403,7 +403,7 @@ ${prismJs}
     }
 
     h1 {
-      font-family: 'Outfit', sans-serif;
+      font-family: 'Outfit', system-ui, -apple-system, sans-serif;
       font-size: 1.75rem;
       font-weight: 700;
       margin: 0;
@@ -794,7 +794,7 @@ ${prismJs}
 ${DIL_STYLES}
 
     h2, h3, h4 {
-      font-family: 'Outfit', sans-serif;
+      font-family: 'Outfit', system-ui, -apple-system, sans-serif;
       margin-top: 1.5rem;
       margin-bottom: 0.75rem;
     }
