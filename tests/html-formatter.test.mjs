@@ -757,3 +757,63 @@ test('exported HTML never treats currency as math and renders math spans explici
   assert.ok(blockCall, 'expected math-block to be rendered');
   assert.deepEqual(blockCall.delimiters, ['$$']);
 });
+
+test('HTML formatter renders nested unordered and mixed lists without literal asterisks (Issue #259)', async () => {
+  const { markdownToHtml } = await importFormatter();
+
+  const md = [
+    '* Parent one',
+    '    * Child A',
+    '        * Grandchild i',
+    '    * Child B',
+    '* Parent two',
+    '  * Two-space child',
+    '',
+    '1. Ordered parent',
+    '    * Nested bullet',
+    '2. Second ordered',
+  ].join('\n');
+
+  const html = markdownToHtml(md);
+
+  assert.equal(
+    html,
+    [
+      '<ul>',
+      '<li>Parent one',
+      '<ul>',
+      '<li>Child A',
+      '<ul>',
+      '<li>Grandchild i</li>',
+      '</ul>',
+      '</li>',
+      '<li>Child B</li>',
+      '</ul>',
+      '</li>',
+      '<li>Parent two',
+      '<ul>',
+      '<li>Two-space child</li>',
+      '</ul>',
+      '</li>',
+      '</ul>',
+      '<ol>',
+      '<li>Ordered parent',
+      '<ul>',
+      '<li>Nested bullet</li>',
+      '</ul>',
+      '</li>',
+      '<li>Second ordered</li>',
+      '</ol>',
+      '',
+    ].join('\n'),
+  );
+  assert.ok(!html.includes('<p>*'));
+});
+
+test('HTML formatter switches list type at the same indentation level', async () => {
+  const { markdownToHtml } = await importFormatter();
+
+  const html = markdownToHtml('* Bullet item\n1. Ordered item');
+
+  assert.equal(html, '<ul>\n<li>Bullet item</li>\n</ul>\n<ol>\n<li>Ordered item</li>\n</ol>\n');
+});

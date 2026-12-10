@@ -655,6 +655,29 @@ ${prismJs}
       margin-bottom: 0;
     }
 
+    .message-content ul,
+    .message-content ol {
+      margin: 0.5rem 0;
+      padding-left: 1.5rem;
+    }
+
+    .message-content li > ul,
+    .message-content li > ol {
+      margin: 0.25rem 0;
+    }
+
+    .message-content ul {
+      list-style-type: disc;
+    }
+
+    .message-content ul ul {
+      list-style-type: circle;
+    }
+
+    .message-content ul ul ul {
+      list-style-type: square;
+    }
+
     .table-wrapper {
       overflow-x: auto;
       margin: 1rem 0;
@@ -1770,8 +1793,7 @@ export function markdownToHtml(mdText) {
   let codeFenceChar = '';
   let codeFenceLen = 0;
 
-  let inList = false;
-  let listType = '';
+  const listStack = [];
 
   let inTable = false;
   let tableRows = [];
@@ -1782,7 +1804,17 @@ export function markdownToHtml(mdText) {
   let inParagraph = false;
   let paragraphContent = [];
 
-  function closeAllBlocks() {
+  function closeListLevels(minLength = 0) {
+    while (listStack.length > minLength) {
+      const frame = listStack.pop();
+      if (frame.hasOpenLi) {
+        html += '</li>\n';
+      }
+      html += `</${frame.type}>\n`;
+    }
+  }
+
+  function closeNonListBlocks() {
     if (inCodeBlock) {
       const codeText = codeLines.join('\n');
       const escapedCode = escapeHtml(codeText);
@@ -1804,12 +1836,6 @@ export function markdownToHtml(mdText) {
       codeFenceLen = 0;
     }
 
-    if (inList) {
-      html += `</${listType}>\n`;
-      inList = false;
-      listType = '';
-    }
-
     if (inTable) {
       html += renderTable(tableRows, mathBlockPlaceholders, referenceDefs);
       inTable = false;
@@ -1827,6 +1853,11 @@ export function markdownToHtml(mdText) {
       inParagraph = false;
       paragraphContent = [];
     }
+  }
+
+  function closeAllBlocks() {
+    closeNonListBlocks();
+    closeListLevels(0);
   }
 
   for (let i = 0; i < lines.length; i++) {
@@ -1911,53 +1942,57 @@ export function markdownToHtml(mdText) {
       closeAllBlocks();
     }
 
-    const ulMatch = line.match(/^([*\-+])\s+(.*)$/);
-    const olMatch = line.match(/^(\d+)\.\s+(.*)$/);
+    const ulMatch = line.match(/^([ \t]*)([*\-+])\s+(.*)$/);
+    const olMatch = !ulMatch ? line.match(/^([ \t]*)(\d+)\.\s+(.*)$/) : null;
 
-    if (ulMatch) {
-      let itemContent = ulMatch[2];
+    if (ulMatch || olMatch) {
+      const targetType = ulMatch ? 'ul' : 'ol';
+      const rawIndent = (ulMatch || olMatch)[1];
+      const indent = rawIndent.replace(/\t/g, '    ').length;
+      let itemContent = (ulMatch || olMatch)[3];
       let isTask = false;
       let isChecked = false;
 
-      const taskMatch = itemContent.match(/^\[([ xX])\]\s+(.*)$/);
-      if (taskMatch) {
-        isTask = true;
-        isChecked = taskMatch[1].toLowerCase() === 'x';
-        itemContent = taskMatch[2];
+      if (targetType === 'ul') {
+        const taskMatch = itemContent.match(/^\[([ xX])\]\s+(.*)$/);
+        if (taskMatch) {
+          isTask = true;
+          isChecked = taskMatch[1].toLowerCase() === 'x';
+          itemContent = taskMatch[2];
+        }
       }
 
-      if (inList && listType !== 'ul') {
-        closeAllBlocks();
+      closeNonListBlocks();
+
+      while (listStack.length > 0 && indent < listStack[listStack.length - 1].indent) {
+        closeListLevels(listStack.length - 1);
       }
-      if (!inList) {
-        closeAllBlocks();
-        inList = true;
-        listType = 'ul';
-        html += `<ul${isTask ? ' class="task-list"' : ''}>\n`;
+
+      if (listStack.length === 0 || indent > listStack[listStack.length - 1].indent) {
+        if (listStack.length > 0 && listStack[listStack.length - 1].hasOpenLi) {
+          html += '\n';
+        }
+        listStack.push({ type: targetType, indent, hasOpenLi: false });
+        html += `<${targetType}${isTask ? ' class="task-list"' : ''}>\n`;
+      } else if (listStack[listStack.length - 1].type !== targetType) {
+        closeListLevels(listStack.length - 1);
+        listStack.push({ type: targetType, indent, hasOpenLi: false });
+        html += `<${targetType}${isTask ? ' class="task-list"' : ''}>\n`;
+      } else if (listStack[listStack.length - 1].hasOpenLi) {
+        html += '</li>\n';
+        listStack[listStack.length - 1].hasOpenLi = false;
       }
+
       if (isTask) {
-        html += `<li class="task-list-item"><input type="checkbox" class="task-checkbox" disabled${isChecked ? ' checked' : ''}><span>${parseInline(itemContent)}</span></li>\n`;
+        html += `<li class="task-list-item"><input type="checkbox" class="task-checkbox" disabled${isChecked ? ' checked' : ''}><span>${parseInline(itemContent)}</span>`;
       } else {
-        html += `<li>${parseInline(itemContent)}</li>\n`;
+        html += `<li>${parseInline(itemContent)}`;
       }
+      listStack[listStack.length - 1].hasOpenLi = true;
       continue;
     }
 
-    if (olMatch) {
-      if (inList && listType !== 'ol') {
-        closeAllBlocks();
-      }
-      if (!inList) {
-        closeAllBlocks();
-        inList = true;
-        listType = 'ol';
-        html += `<ol>\n`;
-      }
-      html += `<li>${parseInline(olMatch[2])}</li>\n`;
-      continue;
-    }
-
-    if (inList || inBlockquote || inTable) {
+    if (listStack.length > 0 || inBlockquote || inTable) {
       closeAllBlocks();
     }
 
