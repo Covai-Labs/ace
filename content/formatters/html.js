@@ -175,8 +175,6 @@ ${prismJs}
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(title || 'AI Chat Export')}</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700&family=Fira+Code:wght@400;500&display=swap');
-
     :root, [data-theme="modern-light"] {
       --bg-app: #f8fafc;
       --bg-card: #ffffff;
