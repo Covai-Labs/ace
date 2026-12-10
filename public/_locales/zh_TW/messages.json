@@ -128,7 +128,7 @@
     "description": "PDF format dropdown option"
   },
   "pngWarning": {
-    "message": "⚠️ 長對話的 PNG 匯出可能需要 1–2 分鐘。建議使用 PDF 或 Markdown 進行即時匯出。",
+    "message": "⚠️ 將長對話匯出為 PNG 可能需要 1–2 分鐘。在「選項」中，「每個提示詞分頁」會從第二個提示詞開始分割；「分割長 PNG」會分割過大的圖片。多張圖片會打包成 ZIP 下載。",
     "description": "Warning message when PNG format is selected"
   },
   "includeImages": {

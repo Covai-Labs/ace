@@ -128,7 +128,7 @@
     "description": "PDF format dropdown option"
   },
   "pngWarning": {
-    "message": "⚠️ लंबी चैट के लिए PNG निर्यात में 1-2 मिनट लग सकते हैं। त्वरित निर्यात के लिए PDF या Markdown का उपयोग करें।",
+    "message": "⚠️ लंबी चैट को PNG में निर्यात करने में 1–2 मिनट लग सकते हैं। विकल्प में, “प्रत्येक प्रॉम्प्ट के लिए पेज ब्रेक” दूसरे प्रॉम्प्ट से विभाजित करता है; “लंबे PNG विभाजित करें” बहुत बड़ी छवियों को विभाजित करता है। कई छवियाँ ZIP में डाउनलोड होती हैं।",
     "description": "Warning message when PNG format is selected"
   },
   "includeImages": {

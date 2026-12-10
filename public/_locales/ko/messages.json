@@ -128,7 +128,7 @@
     "description": "PDF format dropdown option"
   },
   "pngWarning": {
-    "message": "⚠️ 긴 대화의 PNG 내보내기는 1~2분이 걸릴 수 있습니다. 즉시 내보내려면 PDF 또는 Markdown을 권장합니다.",
+    "message": "⚠️ 긴 채팅을 PNG로 내보내는 데 1~2분이 걸릴 수 있습니다. 옵션에서 “프롬프트마다 페이지 나누기”는 두 번째 프롬프트부터 분할하고, “긴 PNG 분할”은 너무 큰 이미지를 분할합니다. 이미지가 여러 개면 ZIP으로 다운로드됩니다.",
     "description": "Warning message when PNG format is selected"
   },
   "includeImages": {

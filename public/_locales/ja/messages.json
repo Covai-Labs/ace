@@ -128,7 +128,7 @@
     "description": "PDF format dropdown option"
   },
   "pngWarning": {
-    "message": "⚠️ 長いチャットのPNGエクスポートには1〜2分かかる場合があります。即時保存にはPDFまたはMarkdownをご検討ください。",
+    "message": "⚠️ 長いチャットのPNG書き出しには1〜2分かかる場合があります。オプションの「プロンプトごとに改ページ」は2つ目以降のプロンプトで分割し、「長いPNGを分割」は大きすぎる画像を分割します。複数の画像はZIPでダウンロードされます。",
     "description": "Warning message when PNG format is selected"
   },
   "includeImages": {

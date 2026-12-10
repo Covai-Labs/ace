@@ -19,6 +19,70 @@ const MOCK_CONVERSATION = {
 };
 
 test.describe('Preview Workspace', () => {
+  for (const [name, conversation] of [
+    ['single prompt', MOCK_CONVERSATION],
+    ['article', { ...MOCK_CONVERSATION, rawArticle: true }],
+  ] as const) {
+    test(`PNG page breaks retain the rendered preview for ${name}`, async ({
+      openExtensionPage,
+      setStorage,
+    }) => {
+      await setStorage('local', { previewConversation: conversation });
+      await setStorage('sync', { pageBreakPerPrompt: true, splitLongPng: false });
+      const page = await openExtensionPage('preview.html?export_format=png');
+      await page.evaluate(() => {
+        Object.assign(window, {
+          html2canvas: (element: HTMLElement) =>
+            Promise.resolve({
+              toBlob: (callback: BlobCallback) => {
+                callback(new Blob([element.className], { type: 'image/png' }));
+              },
+            }),
+        });
+      });
+      await expect(page.locator('#format-tabs')).toHaveValue('png');
+      const downloadPromise = page.waitForEvent('download');
+      await page.locator('#download-btn').click();
+      const download = await downloadPromise;
+      const stream = await download.createReadStream();
+      const chunks: Buffer[] = [];
+      for await (const chunk of stream) chunks.push(chunk);
+      expect(Buffer.concat(chunks).toString()).toBe('container');
+    });
+  }
+
+  test('changing page breaks replaces a cached PNG with a ZIP at prompt boundaries', async ({
+    openExtensionPage,
+    setStorage,
+  }) => {
+    const conversation = {
+      ...MOCK_CONVERSATION,
+      messages: [...MOCK_CONVERSATION.messages, { role: 'User', content: 'Another question' }],
+    };
+    await setStorage('local', { previewConversation: conversation });
+    await setStorage('sync', { pageBreakPerPrompt: false, splitLongPng: false });
+    const page = await openExtensionPage('preview.html?export_format=png');
+    await page.evaluate(() => {
+      Object.assign(window, {
+        html2canvas: () =>
+          Promise.resolve({
+            toBlob: (callback: BlobCallback) => {
+              callback(new Blob(['image'], { type: 'image/png' }));
+            },
+          }),
+      });
+    });
+    await expect(page.locator('#format-tabs')).toHaveValue('png');
+    let downloadPromise = page.waitForEvent('download');
+    await page.locator('#download-btn').click();
+    expect((await downloadPromise).suggestedFilename()).toMatch(/\.png$/);
+    await page.locator('#options-menu-btn').click();
+    await page.locator('#page-break-prompt-checkbox').check();
+    downloadPromise = page.waitForEvent('download');
+    await page.locator('#download-btn').click();
+    expect((await downloadPromise).suggestedFilename()).toMatch(/\.zip$/);
+  });
+
   test('loads conversation data and switches format tabs', async ({
     openExtensionPage,
     setStorage,

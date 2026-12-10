@@ -128,7 +128,7 @@
     "description": "PDF format dropdown option"
   },
   "pngWarning": {
-    "message": "⚠️ A exportação PNG em conversas longas pode levar de 1 a 2 minutos. Considere PDF ou Markdown para exportação imediata.",
+    "message": "⚠️ Exportar conversas longas como PNG pode levar de 1 a 2 minutos. Em Opções, “Quebra de página por prompt” divide a partir do segundo prompt; “Dividir PNGs longos” divide imagens muito grandes. Várias imagens são baixadas em um ZIP.",
     "description": "Warning message when PNG format is selected"
   },
   "includeImages": {

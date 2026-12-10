@@ -7,6 +7,18 @@
  */
 export const MESSAGE_NUMBERING_MODES = ['off', 'per-message', 'per-turn'];
 
+// Break only before a prompt that follows another prompt, even if the chat starts with a response.
+export function getPromptBreakIndices(messages) {
+  const indices = new Set();
+  let seenPrompt = false;
+  (messages || []).forEach((message, index) => {
+    if (message?.role !== 'User') return;
+    if (seenPrompt) indices.add(index);
+    seenPrompt = true;
+  });
+  return indices;
+}
+
 /**
  * Normalizes a stored numbering value to a supported mode.
  * @param {unknown} value

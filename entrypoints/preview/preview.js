@@ -5,6 +5,7 @@ import { OpenWebUIFormatter } from '../../content/formatters/openwebui.js';
 import { HtmlFormatter } from '../../content/formatters/html.js';
 import { DocFormatter } from '../../content/formatters/doc.js';
 import { ImageFormatter } from '../../content/formatters/image.js';
+import { getPromptBreakIndices, isArticleConversation } from '../../content/formatters/base.js';
 import {
   ContinuationFormatter,
   stripEncodedImages,
@@ -855,7 +856,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           let cssRules = '';
           if (pageBreakCheckbox && pageBreakCheckbox.checked) {
             cssRules +=
-              '.message-card.role-user:not(:first-of-type) { page-break-before: always !important; break-before: page !important; }';
+              '.message-card.page-break-before { page-break-before: always !important; break-before: page !important; }';
           }
           printStyle.textContent = cssRules;
         }
@@ -1498,11 +1499,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
           const requestedScale = isHighQuality ? 2 : 1;
           const needsSplit =
-            isSplitLongPng &&
-            container &&
-            typeof imageFormatter.calculateSafeScale === 'function' &&
-            imageFormatter.calculateSafeScale(container, requestedScale) < requestedScale &&
-            (activeConv?.messages?.length || 0) > 1;
+            (exportOptions.pageBreakPerPrompt &&
+              !isArticleConversation(activeConv) &&
+              getPromptBreakIndices(activeConv?.messages).size > 0) ||
+            (isSplitLongPng &&
+              container &&
+              typeof imageFormatter.calculateSafeScale === 'function' &&
+              imageFormatter.calculateSafeScale(container, requestedScale) < requestedScale &&
+              (activeConv?.messages?.length || 0) > 1);
 
           if (container && !needsSplit && typeof imageFormatter.captureElement === 'function') {
             pngBlob = await imageFormatter.captureElement(container, {

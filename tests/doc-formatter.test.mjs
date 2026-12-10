@@ -5,6 +5,19 @@ async function importFormatter() {
   return import('../content/formatters/doc.js');
 }
 
+test('DOC page breaks start at the second prompt', async () => {
+  const { DocFormatter } = await importFormatter();
+  const formatter = new DocFormatter();
+  const messages = ['Assistant', 'User', 'Assistant', 'User'].map((role) => ({
+    role,
+    content: role,
+  }));
+  const enabled = formatter.format({ messages }, { pageBreakPerPrompt: true });
+  assert.match(enabled, /id="msg-card-3"[^>]*page-break-before/);
+  assert.doesNotMatch(enabled, /id="msg-card-1"[^>]*page-break-before/);
+  assert.doesNotMatch(formatter.format({ messages }), /id="msg-card-3"[^>]*page-break-before/);
+});
+
 test('DocFormatter returns correct file extension (.doc) and MIME type (application/msword)', async () => {
   const { DocFormatter } = await importFormatter();
   const formatter = new DocFormatter();

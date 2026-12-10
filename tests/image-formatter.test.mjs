@@ -343,6 +343,43 @@ test('ImageFormatter.format splits long multi-message chats into a ZIP of crisp 
   }
 });
 
+test('ImageFormatter splits PNGs at subsequent prompts when page breaks are enabled', async () => {
+  const { ImageFormatter } = await importFormatter();
+  const { default: JSZip } = await import('jszip');
+  const formatter = new ImageFormatter();
+  if (typeof globalThis.document === 'undefined') {
+    const { document, window } = parseHTML('<!DOCTYPE html><html><body></body></html>');
+    globalThis.document = document;
+    globalThis.window = window;
+  }
+  const captured = [];
+  globalThis.html2canvas = async (el) => {
+    captured.push(el.textContent);
+    return { toBlob: (cb) => cb(new Blob(['png'], { type: 'image/png' })) };
+  };
+  const messages = [
+    { role: 'Assistant', content: 'Intro' },
+    { role: 'User', content: 'First prompt' },
+    { role: 'Assistant', content: 'First response' },
+    { role: 'User', content: 'Second prompt' },
+    { role: 'Assistant', content: 'Second response' },
+  ];
+  try {
+    const result = await formatter.format(
+      { messages },
+      { pageBreakPerPrompt: true, splitLongPng: false },
+    );
+    assert.equal(result.type, 'application/zip');
+    const zip = await JSZip.loadAsync(await result.arrayBuffer());
+    assert.deepEqual(Object.keys(zip.files).sort(), ['part-1.png', 'part-2.png']);
+    assert.ok(captured[0].includes('Intro') && captured[0].includes('First response'));
+    assert.ok(!captured[0].includes('Second prompt'));
+    assert.ok(captured[1].includes('Second prompt') && captured[1].includes('Second response'));
+  } finally {
+    delete globalThis.html2canvas;
+  }
+});
+
 test('ImageFormatter.format keeps a single PNG when splitLongPng is false or only 1 message', async () => {
   const { ImageFormatter } = await importFormatter();
   const formatter = new ImageFormatter();

@@ -8,6 +8,7 @@ import {
   shouldIncludeTimestamps,
   formatMessageTimestamp,
   getOmittedAttachmentsSuffix,
+  getPromptBreakIndices,
 } from './base.js';
 import { sanitizeHtml } from '../utils/sanitizer.js';
 import { preprocessDilMarkup, DIL_STYLES } from './dil.js';
@@ -16,6 +17,7 @@ import { katexCss, katexJs, autoRenderJs, prismCss, prismJs } from '../lib/asset
 export class HtmlFormatter extends ExportFormatter {
   format(conversation, options = {}) {
     const { title, messages } = conversation;
+    const promptBreaks = options.pageBreakPerPrompt ? getPromptBreakIndices(messages) : new Set();
     const now = new Date();
     const formattedDate = `${now.getMonth() + 1}/${now.getDate()}/${now.getFullYear()} ${now.toLocaleTimeString('en-US', { hour12: false })}`;
 
@@ -94,7 +96,7 @@ export class HtmlFormatter extends ExportFormatter {
             const htmlContent = sanitizeHtml(markdownToHtml(msg.content));
 
             return `
-        <div id="msg-card-${idx}" class="message-card ${roleClass}">
+        <div id="msg-card-${idx}" class="message-card ${roleClass}${promptBreaks.has(idx) ? ' page-break-before' : ''}">
           <div class="message-header">
             <div class="message-header-info">
               <div class="message-avatar">${avatarText}</div>
@@ -963,7 +965,7 @@ ${DIL_STYLES}
       }
       ${
         options?.pageBreakPerPrompt
-          ? `.message-card.role-user:not(:first-of-type) {
+          ? `.message-card.page-break-before {
         page-break-before: always !important;
         break-before: page !important;
       }`

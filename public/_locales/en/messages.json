@@ -128,7 +128,7 @@
     "description": "PDF format dropdown option"
   },
   "pngWarning": {
-    "message": "⚠️ PNG export on long chats may take 1–2 minutes. Consider PDF or Markdown for instant export. FYI: settings are available to split PNG/image exports into smaller chunks — try it and share feedback!",
+    "message": "⚠️ Long chats may take 1–2 minutes to export as PNG. In Options, Page Break Per Prompt splits at each prompt after the first; Split Long PNGs splits oversized images. Multiple images are downloaded as a ZIP.",
     "description": "Warning message when PNG format is selected"
   },
   "includeImages": {

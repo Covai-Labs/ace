@@ -10,6 +10,7 @@ import {
   shouldIncludeTimestamps,
   formatMessageTimestamp,
   getOmittedAttachmentsSuffix,
+  getPromptBreakIndices,
 } from './base.js';
 import { markdownToHtml, escapeHtml } from './html.js';
 import { DIL_STYLES } from './dil.js';
@@ -840,7 +841,7 @@ export class ImageFormatter extends ExportFormatter {
    * @param {number} maxCrispHeight
    * @returns {Array<{ startIndex: number, messages: Array }>}
    */
-  partitionMessagesByHeight(container, messages, maxCrispHeight) {
+  partitionMessagesByHeight(container, messages, maxCrispHeight, promptBreaks = new Set()) {
     const msgList = messages || [];
     if (msgList.length <= 1) {
       return [{ startIndex: 0, messages: msgList }];
@@ -866,7 +867,10 @@ export class ImageFormatter extends ExportFormatter {
 
     for (let i = 0; i < msgList.length; i++) {
       const msgHeight = (measuredMsgHeights[i] ?? 200) + 24;
-      if (currentMessages.length > 0 && currentHeight + msgHeight > maxBodyHeight) {
+      if (
+        currentMessages.length > 0 &&
+        (promptBreaks.has(i) || currentHeight + msgHeight > maxBodyHeight)
+      ) {
         chunks.push({ startIndex: currentStartIndex, messages: currentMessages });
         currentMessages = [msgList[i]];
         currentStartIndex = i;
@@ -900,8 +904,13 @@ export class ImageFormatter extends ExportFormatter {
       const requestedScale = options?.highQuality !== false ? 2 : 1;
       const safeScale = this.calculateSafeScale(container, requestedScale);
       const messages = conversation?.messages || [];
+      const promptBreaks =
+        options?.pageBreakPerPrompt && !isArticleConversation(conversation)
+          ? getPromptBreakIndices(messages)
+          : new Set();
       const shouldSplit =
-        options?.splitLongPng !== false && safeScale < requestedScale && messages.length > 1;
+        promptBreaks.size > 0 ||
+        (options?.splitLongPng !== false && safeScale < requestedScale && messages.length > 1);
 
       if (shouldSplit) {
         const containerWidth = Math.max(
@@ -910,8 +919,16 @@ export class ImageFormatter extends ExportFormatter {
           container.clientWidth || 0,
           800,
         );
-        const maxCrispHeight = this.getMaxCrispHeight(containerWidth, requestedScale);
-        const chunks = this.partitionMessagesByHeight(container, messages, maxCrispHeight);
+        const maxCrispHeight =
+          options?.splitLongPng === false
+            ? Infinity
+            : this.getMaxCrispHeight(containerWidth, requestedScale);
+        const chunks = this.partitionMessagesByHeight(
+          container,
+          messages,
+          maxCrispHeight,
+          promptBreaks,
+        );
 
         if (chunks.length > 1) {
           if (container.parentNode) {

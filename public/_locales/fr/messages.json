@@ -128,7 +128,7 @@
     "description": "PDF format dropdown option"
   },
   "pngWarning": {
-    "message": "⚠️ L'exportation PNG sur les longues discussions peut prendre 1 à 2 minutes. Privilégiez le PDF ou le Markdown pour un export immédiat.",
+    "message": "⚠️ L’export PNG des longues discussions peut prendre 1 à 2 minutes. Dans Options, « Saut de page par prompt » divise à partir du deuxième prompt ; « Diviser les longs PNG » divise les images trop grandes. Plusieurs images sont téléchargées dans un ZIP.",
     "description": "Warning message when PNG format is selected"
   },
   "includeImages": {
