@@ -897,5 +897,13 @@
   "splitLongPngHelp": {
     "message": "Prevents blurry text on long chats by splitting into multiple full-resolution images bundled in a ZIP file.",
     "description": "Help text for split long PNG setting"
+  },
+  "mobileExperimentalNotice": {
+    "message": "Mobile Firefox support is experimental — use desktop for more reliable exports.",
+    "description": "Notice shown in popup on Firefox for Android"
+  },
+  "dismissNotice": {
+    "message": "Dismiss",
+    "description": "Accessible label for dismissing the mobile notice"
   }
 }

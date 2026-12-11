@@ -897,5 +897,13 @@
   "splitLongPngHelp": {
     "message": "Предотвращает размытие текста в длинных чатах, разделяя их на несколько изображений в полном разрешении в ZIP-архиве.",
     "description": "Help text for split long PNG setting"
+  },
+  "mobileExperimentalNotice": {
+    "message": "Поддержка мобильного Firefox экспериментальна — используйте десктопную версию для более надёжного экспорта.",
+    "description": "Notice shown in popup on Firefox for Android"
+  },
+  "dismissNotice": {
+    "message": "Закрыть",
+    "description": "Accessible label for dismissing the mobile notice"
   }
 }

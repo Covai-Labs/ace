@@ -896,5 +896,13 @@
   "splitLongPngHelp": {
     "message": "透過將長對話分割為多張全解析度圖片並打包為 ZIP 檔案，防止文字模糊。",
     "description": "Help text for split long PNG setting"
+  },
+  "mobileExperimentalNotice": {
+    "message": "行動版 Firefox 支援處於實驗階段 — 請使用桌面版以獲得更可靠的匯出體驗。",
+    "description": "Notice shown in popup on Firefox for Android"
+  },
+  "dismissNotice": {
+    "message": "關閉",
+    "description": "Accessible label for dismissing the mobile notice"
   }
 }

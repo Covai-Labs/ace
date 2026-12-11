@@ -633,7 +633,7 @@ select:focus {
   color: var(--text-primary);
 }
 
-@media (max-width: 480px) {
+@media (max-width: 439px), (pointer: coarse) {
   body {
     width: 100%;
     min-height: 100dvh;
