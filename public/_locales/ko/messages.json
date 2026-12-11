@@ -896,5 +896,13 @@
   "splitLongPngHelp": {
     "message": "긴 대화에서 텍스트가 흐려지는 것을 방지하기 위해 여러 고해상도 이미지로 분할하여 ZIP 파일로 묶습니다.",
     "description": "Help text for split long PNG setting"
+  },
+  "mobileExperimentalNotice": {
+    "message": "모바일 Firefox 지원은 실험적입니다 — 더 안정적인 내보내기를 위해 데스크톱 버전을 사용하세요.",
+    "description": "Notice shown in popup on Firefox for Android"
+  },
+  "dismissNotice": {
+    "message": "닫기",
+    "description": "Accessible label for dismissing the mobile notice"
   }
 }

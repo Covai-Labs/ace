@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AI Chat Exporter</title>
     <link rel="stylesheet" href="popup.css" />
   </head>
@@ -115,6 +116,21 @@
           </button>
         </nav>
       </header>
+
+      <output id="mobile-experimental-banner" class="mobile-notice hidden">
+        <span class="mobile-notice-text" data-i18n="mobileExperimentalNotice"
+          >Mobile Firefox support is experimental — use desktop for more reliable exports.</span
+        >
+        <button
+          type="button"
+          id="mobile-notice-dismiss"
+          class="mobile-notice-dismiss"
+          aria-label="Dismiss"
+          data-i18n-aria-label="dismissNotice"
+        >
+          &times;
+        </button>
+      </output>
 
       <main class="popup-main">
         <!-- TAB 1: EXPORT -->

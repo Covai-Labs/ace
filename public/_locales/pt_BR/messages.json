@@ -896,5 +896,13 @@
   "splitLongPngHelp": {
     "message": "Evita texto borrado em chats longos dividindo em várias imagens em resolução total em um arquivo ZIP.",
     "description": "Help text for split long PNG setting"
+  },
+  "mobileExperimentalNotice": {
+    "message": "O suporte ao Firefox móvel é experimental — use o desktop para exportações mais confiáveis.",
+    "description": "Notice shown in popup on Firefox for Android"
+  },
+  "dismissNotice": {
+    "message": "Dispensar",
+    "description": "Accessible label for dismissing the mobile notice"
   }
 }

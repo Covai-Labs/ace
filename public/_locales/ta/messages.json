@@ -897,5 +897,13 @@
   "splitLongPngHelp": {
     "message": "நீண்ட உரையாடல்களில் எழுத்து மங்குவதைத் தவிர்க்க, முழுத் தெளிவுத்திறன் படங்களாகப் பிரித்து ZIP கோப்பில் சேமிக்கும்.",
     "description": "Help text for split long PNG setting"
+  },
+  "mobileExperimentalNotice": {
+    "message": "மொபைல் Firefox ஆதரவு சோதனை நிலையில் உள்ளது — நம்பகமான ஏற்றுமதிக்கு டெஸ்க்டாப்பைப் பயன்படுத்தவும்.",
+    "description": "Notice shown in popup on Firefox for Android"
+  },
+  "dismissNotice": {
+    "message": "நிராகரி",
+    "description": "Accessible label for dismissing the mobile notice"
   }
 }
