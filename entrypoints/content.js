@@ -689,6 +689,19 @@ export default defineContentScript({
                 downloadName = downloadName.replace(/\.png$/, '.zip');
               }
 
+              if (request.returnContent && typeof formattedResult === 'string') {
+                sendResponse({
+                  success: true,
+                  content:
+                    formatter.getFileExtension() === 'doc'
+                      ? '\ufeff' + formattedResult
+                      : formattedResult,
+                  filename: downloadName,
+                  mimeType: blob.type,
+                });
+                return;
+              }
+
               a.download = downloadName;
               document.body.appendChild(a);
               a.click();
