@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.30.0](https://github.com/Covai-Labs/ace/compare/v1.29.2...v1.30.0) (2026-12-12)
+
+
+### Features
+
+* **export:** support page breaks in DOC and PNG ([#266](https://github.com/Covai-Labs/ace/issues/266)) ([e01869d](https://github.com/Covai-Labs/ace/commit/e01869dc8c64ec0e73ce599d9004f9f4c7db87a9))
+* **firefox:** add experimental Firefox for Android support ([#267](https://github.com/Covai-Labs/ace/issues/267)) ([5d56fc9](https://github.com/Covai-Labs/ace/commit/5d56fc9df61f506f1829083f6b981be695a1f5a8))
+* **html:** remove forced Google Fonts import from HTML exports ([#258](https://github.com/Covai-Labs/ace/issues/258)) ([#263](https://github.com/Covai-Labs/ace/issues/263)) ([3123d6b](https://github.com/Covai-Labs/ace/commit/3123d6b9953610fbdf7e8aec8dc67d69237d4080))
+* **markdown:** support page breaks per prompt ([#265](https://github.com/Covai-Labs/ace/issues/265)) ([7f6b2b7](https://github.com/Covai-Labs/ace/commit/7f6b2b7285dd2f1cf1665d6f26d157de625122d2))
+
+
+### Bug Fixes
+
+* **html:** preserve nested bullet and ordered lists in HTML/PDF exports ([#259](https://github.com/Covai-Labs/ace/issues/259)) ([#261](https://github.com/Covai-Labs/ace/issues/261)) ([ffaf840](https://github.com/Covai-Labs/ace/commit/ffaf8407971f41ec18cb0a4b488f8a5106571c9d))
+* **popup:** trigger Android export download from popup and note experimental support ([#270](https://github.com/Covai-Labs/ace/issues/270)) ([df03bd4](https://github.com/Covai-Labs/ace/commit/df03bd42dcf8a57786883020bdd3b6f9b3e0d2ad))
+
 ## [1.29.2](https://github.com/Covai-Labs/ace/compare/v1.29.1...v1.29.2) (2026-12-07)
 
 
