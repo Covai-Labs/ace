@@ -654,10 +654,6 @@ export default defineContentScript({
                       { type: `${mimeType};charset=utf-8` },
                     );
 
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-
               let downloadName;
               if (request.customFilename && request.customFilename.trim().length > 0) {
                 const userCustom = request.customFilename.trim().replace(/[\\/:*?"<>|]/g, '');
@@ -689,6 +685,22 @@ export default defineContentScript({
                 downloadName = downloadName.replace(/\.png$/, '.zip');
               }
 
+              if (request.returnContent && typeof formattedResult === 'string') {
+                sendResponse({
+                  success: true,
+                  content:
+                    formatter.getFileExtension() === 'doc'
+                      ? '\ufeff' + formattedResult
+                      : formattedResult,
+                  filename: downloadName,
+                  mimeType: blob.type,
+                });
+                return;
+              }
+
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
               a.download = downloadName;
               document.body.appendChild(a);
               a.click();

@@ -266,21 +266,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
+  const isAndroidRuntime = await (async () => {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.runtime?.getPlatformInfo) {
+        const info = await chrome.runtime.getPlatformInfo();
+        return info?.os === 'android';
+      }
+    } catch {
+      // Ignore
+    }
+    return /Android/i.test(navigator.userAgent || '');
+  })();
+
   const mobileBanner = document.getElementById('mobile-experimental-banner');
   const mobileDismissBtn = document.getElementById('mobile-notice-dismiss');
   if (mobileBanner) {
-    const isAndroidRuntime = await (async () => {
-      try {
-        if (typeof chrome !== 'undefined' && chrome.runtime?.getPlatformInfo) {
-          const info = await chrome.runtime.getPlatformInfo();
-          return info?.os === 'android';
-        }
-      } catch {
-        // Ignore
-      }
-      return /Android/i.test(navigator.userAgent || '');
-    })();
-
     if (isAndroidRuntime) {
       let dismissed = false;
       try {
@@ -910,9 +910,29 @@ document.addEventListener('DOMContentLoaded', async () => {
           includeToc: storedSettings.includeToc !== false,
           pageBreakPerPrompt: storedSettings.pageBreakPerPrompt === true,
           messageNumbering: storedSettings.messageNumbering || 'off',
+          returnContent: isAndroidRuntime,
         });
 
         if (response && response.success) {
+          if (typeof response.content === 'string') {
+            const blob = new Blob([response.content], {
+              type: response.mimeType || 'text/plain;charset=utf-8',
+            });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = response.filename || 'export.md';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => {
+              try {
+                URL.revokeObjectURL(url);
+              } catch {
+                // Ignore
+              }
+            }, 60000);
+          }
           setStatus('ready', t('statusExportSuccess') || 'Export Successful!');
         } else {
           setStatus(

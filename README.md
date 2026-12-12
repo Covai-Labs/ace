@@ -117,6 +117,8 @@ Many exporters secretly send your chats to their cloud servers. ACE runs **entir
 
 _Trusted by thousands of active users across Chrome, Firefox, and Edge._
 
+> **Note:** Firefox for Android support is experimental — use desktop for more reliable exports.
+
 1. **Open any AI chat** (ChatGPT, Claude, Gemini, DeepSeek, etc.).
 2. **Click the ACE icon** in your toolbar (or open the browser Side Panel).
 3. **Export or Transfer:** Download as a file, send straight to Obsidian, or click **Continue in...** to jump to another AI model.
