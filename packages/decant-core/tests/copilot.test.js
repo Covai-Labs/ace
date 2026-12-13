@@ -263,3 +263,176 @@ test("CopilotParser preserves absolute data-url without unwanted trailing slash"
     "Expected exact bare-domain markdown link without trailing slash",
   );
 });
+
+function setupVirtualConversation(initialIndex) {
+  const { document, window } = parseHTML(`
+    <html>
+      <head><title>Copilot</title></head>
+      <body><div data-testid="MessageListContainer"><div role="feed"></div></div></body>
+    </html>
+  `);
+  globalThis.document = document;
+  globalThis.window = window;
+  window.location = { href: "https://copilot.com/chat/conversation/test" };
+  const feed = document.querySelector('[role="feed"]');
+
+  function render(index) {
+    feed.innerHTML = `
+      <div role="none" style="height: ${index * 80}px"></div>
+      ${[index, index + 1]
+        .map(
+          (turn) => `
+        <div data-virtualizer-index="${turn}">
+          <div data-testid="m365-chat-llm-web-ui-chat-message" data-message-index="${turn}">
+            <div data-testid="chatQuestion"><div data-testid="chatOutput">Prompt ${turn + 1}</div></div>
+            <div data-testid="copilot-message-div">
+              <div data-testid="markdown-reply"><p><strong>Reply ${turn + 1}</strong></p></div>
+            </div>
+          </div>
+        </div>
+      `,
+        )
+        .join("")}
+      <div role="none" style="height: ${(3 - index) * 80}px"></div>
+    `;
+  }
+
+  render(initialIndex);
+  Object.defineProperties(feed, {
+    clientHeight: { value: 100 },
+    scrollHeight: { value: 340 },
+  });
+  feed.scrollTop = 80 * initialIndex;
+  feed.scrollTo = ({ top }) => {
+    feed.scrollTop = Math.min(240, Math.max(0, top));
+    render(Math.floor(feed.scrollTop / 80));
+  };
+  return feed;
+}
+
+test("CopilotParser defaults to complete backward history for saved chat exports", async (t) => {
+  const feed = setupVirtualConversation(0);
+  const reply = {
+    author: "bot",
+    messageId: "b1",
+    text: "**One** \uE200cite\uE202ref1\uE201",
+    references: {
+      key: { citationRefId: "ref1", targetLink: "https://example.org/docs" },
+    },
+  };
+  const pages = [
+    {
+      conversationId: "test",
+      chatName: "Full chat",
+      messages: [
+        reply,
+        {
+          author: "user",
+          messageType: "InternalEditableBlocksStoredState",
+          text: "hidden",
+        },
+        { author: "user", messageId: "u2", text: "Again", turnCount: 2 },
+        { author: "bot", messageType: "Progress", text: "searching" },
+        { author: "bot", messageId: "b2", text: "Two" },
+      ],
+    },
+    {
+      messages: [
+        { author: "user", messageId: "u1", text: "Again", turnCount: 1 },
+        reply,
+      ],
+    },
+    { isLastPage: true },
+  ];
+  const request = t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(pages.map((page) => JSON.stringify(page)).join("\n")),
+  );
+  const parser = new CopilotParser();
+  await parser.parse({ full: false });
+  assert.equal(request.mock.callCount(), 0);
+  const result = await parser.parse({ full: true });
+  const [url, options] = request.mock.calls[0].arguments;
+  assert.equal(
+    url,
+    "https://copilot.com/chat/conversation/test?direction=Backward",
+  );
+  assert.equal(options.headers["X-Streaming"], "true");
+  assert.equal(options.credentials, "same-origin");
+  assert.equal(result.metadata.Method, "API");
+  assert.equal(result.title, "Full chat");
+  assert.deepEqual(result.messages, [
+    { role: "User", content: "Again" },
+    {
+      role: "Copilot",
+      content: "**One** [example.org](https://example.org/docs)",
+    },
+    { role: "User", content: "Again" },
+    { role: "Copilot", content: "Two" },
+  ]);
+  assert.equal(feed.scrollTop, 0);
+});
+
+test("CopilotParser collects virtualized turns in order only for full exports", async (t) => {
+  const request = t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response("", { status: 403 }),
+  );
+  const feed = setupVirtualConversation(2);
+  const parser = new CopilotParser();
+  const mounted = await parser.parse({ full: false });
+  assert.deepEqual(
+    mounted.messages.map((message) => message.content),
+    ["Prompt 3", "**Reply 3**", "Prompt 4", "**Reply 4**"],
+  );
+  assert.equal(feed.scrollTop, 160);
+
+  // Two exports of the same page can share a scroll pass.
+  const [full, concurrent] = await Promise.all([
+    parser.parse({ full: true, parserMode: "prefer_dom" }),
+    parser.parse({ full: true }),
+  ]);
+  assert.equal(request.mock.callCount(), 1);
+  assert.deepEqual(
+    full.messages.map((message) => message.content),
+    [
+      "Prompt 1",
+      "**Reply 1**",
+      "Prompt 2",
+      "**Reply 2**",
+      "Prompt 3",
+      "**Reply 3**",
+      "Prompt 4",
+      "**Reply 4**",
+      "Prompt 5",
+      "**Reply 5**",
+    ],
+  );
+  assert.deepEqual(concurrent.messages, full.messages);
+  assert.equal(full.title, "Prompt 1");
+  assert.equal(full.metadata.Warning, undefined);
+  assert.equal(feed.scrollTop, 160);
+});
+
+test("CopilotParser rejects truncated API history and flags an incomplete DOM fallback", async (t) => {
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(
+        JSON.stringify({
+          conversationId: "test",
+          messages: [{ author: "user", text: "Partial" }],
+        }),
+      ),
+  );
+  const feed = setupVirtualConversation(3);
+  feed.scrollTo = () => {};
+  const result = await new CopilotParser().parse({ full: true });
+  assert.equal(result.messages.length, 4);
+  assert.match(result.metadata.Warning, /export may be incomplete/);
+  assert.equal(feed.scrollTop, 240);
+});

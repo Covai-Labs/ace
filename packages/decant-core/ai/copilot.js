@@ -14,6 +14,183 @@ const COPILOT_APP_HOSTS = [
 ];
 
 const COPILOT_CHAT_PATHS = ["/chat", "/projects", "/copilot"];
+const VIRTUAL_FEED_SELECTOR =
+  '[data-testid="MessageListContainer"] [role="feed"]';
+const VIRTUAL_TURN_SELECTOR = ":scope > [data-virtualizer-index]";
+const CONVERSATION_TURN_SELECTOR =
+  '[data-testid="m365-chat-llm-web-ui-chat-message"][data-message-index]';
+const historyScans = new WeakMap();
+
+function formatCopilotReply(message) {
+  const links = new Map();
+  for (const ref of Object.values(message.references ?? {})) {
+    if (!URL.canParse(ref?.targetLink)) continue;
+    const url = new URL(ref.targetLink);
+    if (url.protocol !== "https:" && url.protocol !== "http:") continue;
+    const href = url.href.replaceAll("(", "%28").replaceAll(")", "%29");
+    links.set(ref.citationRefId, `[${url.hostname}](${href})`);
+  }
+  return message.text.replace(/\uE200cite\uE202([^\uE201]+)\uE201/g, (_, ids) =>
+    ids
+      .split("\uE202")
+      .map((id) => links.get(id) ?? "[source unavailable]")
+      .join(" "),
+  );
+}
+
+async function fetchCopilotHistory(currentUrl) {
+  const url = new URL(currentUrl);
+  const conversationId = decodeURIComponent(url.pathname.split("/")[3]);
+  url.hash = "";
+  url.searchParams.delete("startTimeUtc");
+  url.searchParams.delete("tanstack");
+  url.searchParams.set("direction", "Backward");
+  const response = await fetch(url.href, {
+    credentials: "same-origin",
+    redirect: "error",
+    signal: AbortSignal.timeout(10_000),
+    headers: {
+      Accept: "application/x-ndjson,application/json",
+      "X-Streaming": "true",
+      "X-Session-Id": crypto.randomUUID(),
+      "X-Rehydration-Id": crypto.randomUUID(),
+      "x-host-context": JSON.stringify({
+        clientPlatform: "web",
+        hostName: "officeweb",
+        appName: "SSR",
+        appMode: "default",
+      }),
+    },
+  });
+  if (!response.ok) return null;
+  const pages = (await response.text())
+    .trim()
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+  const first = pages[0];
+  if (
+    first?.conversationId !== conversationId ||
+    pages.at(-1)?.isLastPage !== true
+  )
+    return null;
+
+  // Pages arrive newest first, each in chronological order. Turns can span pages.
+  const messages = [];
+  const seen = new Set();
+  let prompts = 0;
+  for (const page of pages.reverse()) {
+    if (page.result?.value && page.result.value !== "Success") return null;
+    if (page.conversationId && page.conversationId !== conversationId)
+      return null;
+    for (const message of page.messages ?? []) {
+      if (message.messageType || !["user", "bot"].includes(message.author))
+        continue;
+      if (!message.text?.trim()) return null;
+      if (message.messageId && seen.has(message.messageId)) continue;
+      seen.add(message.messageId);
+      const user = message.author === "user";
+      if (user) {
+        prompts++;
+        if (Number.isInteger(message.turnCount) && message.turnCount > prompts)
+          return null;
+      }
+      messages.push({
+        role: user ? "User" : "Copilot",
+        content: user ? message.text : formatCopilotReply(message),
+      });
+    }
+  }
+  const mounted = document.querySelectorAll(CONVERSATION_TURN_SELECTOR);
+  if (
+    !prompts ||
+    [...mounted].some((row) => Number(row.dataset.messageIndex) >= prompts)
+  )
+    return null;
+  if (
+    messages.at(-1).role === "User" &&
+    mounted[mounted.length - 1]?.querySelector('[data-testid="markdown-reply"]')
+  )
+    return null;
+  return { title: first.chatName?.trim(), messages };
+}
+
+function hasHiddenLaterTurns(feed) {
+  const spacer = feed.lastElementChild;
+  return (
+    spacer?.matches('[role="none"]') &&
+    Number.parseFloat(spacer.style.height) > 0
+  );
+}
+
+async function collectVirtualHistory(feed, readTurns, url) {
+  const turns = new Map();
+  const originalScrollTop = feed.scrollTop;
+  let scrolled = false;
+  let missingLater = hasHiddenLaterTurns(feed);
+  const startedAtBottom =
+    feed.scrollHeight - feed.clientHeight - originalScrollTop <= 1;
+  const deadline = Date.now() + 10_000;
+  const isCurrent = () => feed.isConnected && window.location.href === url;
+
+  function collectWindow() {
+    for (const item of feed.querySelectorAll(VIRTUAL_TURN_SELECTOR)) {
+      const row = item.querySelector(CONVERSATION_TURN_SELECTOR);
+      if (!row) continue;
+      const index = Number(row.getAttribute("data-message-index"));
+      if (!Number.isSafeInteger(index) || index < 0) continue;
+      const previous = turns.get(index);
+      // A reply can finish rendering after its prompt comes into view.
+      if (!previous || previous.length < 2) {
+        const messages = readTurns(row);
+        if (messages.length >= (previous?.length ?? 0))
+          turns.set(index, messages);
+      }
+    }
+  }
+
+  async function scan(direction, needsMore) {
+    while (isCurrent() && needsMore() && Date.now() < deadline) {
+      const before = feed.scrollTop;
+      const step = Math.max(1, Math.floor(feed.clientHeight * 0.8));
+      scrolled = true;
+      feed.scrollTo({ top: before + direction * step, behavior: "instant" });
+      // Let Copilot's virtualizer mount the rows for the new scroll position.
+      await new Promise((resolve) => setTimeout(resolve, 75));
+      if (!isCurrent()) break;
+      collectWindow();
+      if (Math.abs(feed.scrollTop - before) < 1) break;
+    }
+  }
+
+  collectWindow();
+  if (!turns.size) return null;
+  try {
+    if (feed.clientHeight > 0 && typeof feed.scrollTo === "function") {
+      await scan(-1, () => !turns.has(0));
+      if (missingLater) {
+        await scan(1, () => hasHiddenLaterTurns(feed));
+        missingLater = hasHiddenLaterTurns(feed);
+      }
+    }
+  } finally {
+    if (scrolled && isCurrent()) {
+      feed.scrollTo({
+        top: startedAtBottom ? feed.scrollHeight : originalScrollTop,
+        behavior: "instant",
+      });
+    }
+  }
+
+  if (!isCurrent())
+    throw new Error("Copilot conversation changed during export");
+  const ordered = [...turns.entries()].sort(([a], [b]) => a - b);
+  return {
+    messages: ordered.flatMap(([, messages]) => messages),
+    incomplete:
+      missingLater || ordered.some(([index], expected) => index !== expected),
+  };
+}
 
 export function isCopilotUrl(url) {
   if (!url || typeof url !== "string") return false;
@@ -64,7 +241,9 @@ export class CopilotParser extends ChatParser {
     return isCopilotUrl(url);
   }
 
-  async parse() {
+  async parse({ full = false, parserMode = "auto" } = {}) {
+    const currentUrl =
+      typeof window === "undefined" ? "" : window.location?.href || "";
     let title = "Copilot Conversation";
     if (document.title) {
       const cleanTitle = document.title
@@ -85,7 +264,31 @@ export class CopilotParser extends ChatParser {
       }
     }
 
-    const messages = [];
+    const savedChat =
+      /^https:\/\/(?:www\.)?copilot\.com\/chat\/conversation\/[^/?#]+\/?(?:[?#]|$)/i.test(
+        currentUrl,
+      );
+    if (full && savedChat && parserMode !== "prefer_dom") {
+      const history = await fetchCopilotHistory(currentUrl).catch(() => null);
+      if (window.location.href !== currentUrl)
+        throw new Error("Copilot conversation changed during export");
+      if (history) {
+        return {
+          title: history.title || title,
+          messages: history.messages,
+          url: currentUrl,
+          metadata: {
+            Source: "Copilot",
+            Date: new Date().toLocaleString(),
+            Link: currentUrl,
+            Method: "API",
+          },
+        };
+      }
+    }
+
+    let messages = [];
+    let incompleteHistory = false;
 
     // Helper to process code blocks and links before HTML-to-markdown conversion
     const processAiElement = (element) => {
@@ -281,8 +484,9 @@ export class CopilotParser extends ChatParser {
       );
     }
 
-    if (turnElements.length) {
-      turnElements.forEach((node) => {
+    const readTurns = (nodes) => {
+      const results = [];
+      nodes.forEach((node) => {
         const dataContent = node.getAttribute("data-content") || "";
         const dataAuthor = (
           node.getAttribute("data-message-author-role") || ""
@@ -314,7 +518,7 @@ export class CopilotParser extends ChatParser {
             .forEach((el) => el.remove());
           const text = clone.innerText || clone.textContent;
           if (text && text.trim()) {
-            messages.push({ role: "User", content: text.trim() });
+            results.push({ role: "User", content: text.trim() });
           }
         } else {
           const targetNode =
@@ -327,11 +531,41 @@ export class CopilotParser extends ChatParser {
           const html = processAiElement(targetNode);
           const markdown = convertToMarkdown(html);
           if (markdown && markdown.trim()) {
-            messages.push({ role: "Copilot", content: markdown });
+            results.push({ role: "Copilot", content: markdown });
           }
         }
       });
+      return results;
+    };
+
+    const feed =
+      full && savedChat ? document.querySelector(VIRTUAL_FEED_SELECTOR) : null;
+    if (feed) {
+      let scan = historyScans.get(feed);
+      if (scan?.url !== currentUrl) {
+        const promise = collectVirtualHistory(
+          feed,
+          (row) =>
+            readTurns(
+              row.querySelectorAll(
+                '[data-testid="chatQuestion"], [data-testid="copilot-message-div"]',
+              ),
+            ),
+          currentUrl,
+        ).finally(() => {
+          if (historyScans.get(feed)?.promise === promise)
+            historyScans.delete(feed);
+        });
+        scan = { url: currentUrl, promise };
+        historyScans.set(feed, scan);
+      }
+      const history = await scan.promise;
+      if (history) {
+        messages = history.messages;
+        incompleteHistory = history.incomplete;
+      }
     }
+    if (!messages.length) messages = readTurns(turnElements);
 
     // Helper to extract messages from Shadow DOM cib-serp components (Classic Bing Chat / Copilot)
     const extractFromCibSerp = (rootDoc = document) => {
@@ -565,16 +799,16 @@ export class CopilotParser extends ChatParser {
       }
     }
 
-    const currentUrl =
-      typeof window !== "undefined" && window.location
-        ? window.location.href || ""
-        : "";
     const metadata = {
       Source: "Copilot",
       Date: new Date().toLocaleString(),
       Link: currentUrl,
       Method: "DOM",
     };
+    if (incompleteHistory) {
+      metadata.Warning =
+        "Copilot did not render every turn. This export may be incomplete.";
+    }
 
     return { title, messages, url: currentUrl, metadata };
   }
