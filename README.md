@@ -66,6 +66,9 @@ _100% Free. 100% Local in your browser. Zero accounts, zero cloud servers._
 <a href="https://chromewebstore.google.com/detail/ai-chat-exporter-free-pri/cgakhbhkplndjjknhgegfcipffflcaoj"><img src="https://img.shields.io/chrome-web-store/rating/cgakhbhkplndjjknhgegfcipffflcaoj?style=for-the-badge&logo=googlechrome&label=Chrome%20Rating&color=success" alt="Chrome Rating" /></a>
 <a href="https://addons.mozilla.org/en-US/firefox/addon/ai-chat-export/"><img src="https://img.shields.io/amo/rating/ai-chat-export?style=for-the-badge&logo=firefoxbrowser&label=Firefox%20Rating&color=success" alt="Firefox Rating" /></a>
 
+<a href="https://addons.mozilla.org/en-US/firefox/addon/ai-chat-export/"><img src="https://img.shields.io/amo/users/ai-chat-export?style=for-the-badge&logo=firefoxbrowser&label=Firefox%20Users&color=orange" alt="Firefox Users" /></a>
+</div> 
+
 </div>
 
 ### Switch AI Mid-Conversation
@@ -86,9 +89,8 @@ Many exporters secretly send your chats to their cloud servers. ACE runs **entir
 
 <div align="center">
 
-<a href="https://chromewebstore.google.com/detail/ai-chat-exporter-free-pri/cgakhbhkplndjjknhgegfcipffflcaoj"><img src="https://img.shields.io/chrome-web-store/users/cgakhbhkplndjjknhgegfcipffflcaoj?style=for-the-badge&logo=googlechrome&label=Chrome%20Users&color=blue" alt="Chrome Users" /></a>
-<a href="https://addons.mozilla.org/en-US/firefox/addon/ai-chat-export/"><img src="https://img.shields.io/amo/users/ai-chat-export?style=for-the-badge&logo=firefoxbrowser&label=Firefox%20Users&color=orange" alt="Firefox Users" /></a>
-</div>
+
+
 
 ---
 
@@ -294,3 +296,19 @@ Sample test fixtures located in [`tests/fixtures/`](tests/fixtures/) consist of 
 - [KaTeX](https://github.com/KaTeX/KaTeX) — Math and LaTeX equation rendering.
 - [Prism.js](https://github.com/PrismJS/prism) — Code block syntax highlighting.
 - [WXT](https://wxt.dev/) — Extension development framework.
+
+
+---
+
+
+## Star History
+
+<a href="https://www.star-history.com/#Covai-Labs/ace&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Covai-Labs/ace&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Covai-Labs/ace&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=Covai-Labs/ace&type=Date" />
+  </picture>
+</a>
+ 
+
