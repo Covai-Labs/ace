@@ -46,7 +46,7 @@ _100% Free. 100% Local in your browser. Zero accounts, zero cloud servers._
 ### See ACE in Action
 
 <a href="https://www.youtube.com/watch?v=5V2EZqDkUnU" target="_blank">
-  <img src=".github/assets/demo-thumbnail.jpg" alt="Watch ACE 1-Minute Walkthrough on YouTube" width="85%" />
+  <img src="web/public/images/ACE-demo.gif" alt="Watch ACE 1-Minute Walkthrough on YouTube" width="85%" />
 </a>
 
 <br />
