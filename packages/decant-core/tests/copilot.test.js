@@ -276,25 +276,54 @@ function setupVirtualConversation(initialIndex) {
   window.location = { href: "https://copilot.com/chat/conversation/test" };
   const feed = document.querySelector('[role="feed"]');
 
+  function createSpacer(heightPx) {
+    const spacer = document.createElement("div");
+    spacer.setAttribute("role", "none");
+    spacer.style.height = `${heightPx}px`;
+    return spacer;
+  }
+
+  function createVirtualTurn(turn, includeReply = true) {
+    const wrapper = document.createElement("div");
+    wrapper.dataset.virtualizerIndex = String(turn);
+
+    const row = document.createElement("div");
+    row.dataset.testid = "m365-chat-llm-web-ui-chat-message";
+    row.dataset.messageIndex = String(turn);
+
+    const question = document.createElement("div");
+    question.dataset.testid = "chatQuestion";
+    const output = document.createElement("div");
+    output.dataset.testid = "chatOutput";
+    output.textContent = `Prompt ${turn + 1}`;
+    question.appendChild(output);
+    row.appendChild(question);
+
+    if (includeReply) {
+      const replyWrap = document.createElement("div");
+      replyWrap.dataset.testid = "copilot-message-div";
+      const replyBody = document.createElement("div");
+      replyBody.dataset.testid = "markdown-reply";
+      const p = document.createElement("p");
+      const strong = document.createElement("strong");
+      strong.textContent = `Reply ${turn + 1}`;
+      p.appendChild(strong);
+      replyBody.appendChild(p);
+      replyWrap.appendChild(replyBody);
+      row.appendChild(replyWrap);
+    }
+
+    wrapper.appendChild(row);
+    return wrapper;
+  }
+
   function render(index) {
-    feed.innerHTML = `
-      <div role="none" style="height: ${index * 80}px"></div>
-      ${[index, index + 1]
-        .map(
-          (turn) => `
-        <div data-virtualizer-index="${turn}">
-          <div data-testid="m365-chat-llm-web-ui-chat-message" data-message-index="${turn}">
-            <div data-testid="chatQuestion"><div data-testid="chatOutput">Prompt ${turn + 1}</div></div>
-            <div data-testid="copilot-message-div">
-              <div data-testid="markdown-reply"><p><strong>Reply ${turn + 1}</strong></p></div>
-            </div>
-          </div>
-        </div>
-      `,
-        )
-        .join("")}
-      <div role="none" style="height: ${(3 - index) * 80}px"></div>
-    `;
+    feed.replaceChildren(
+      createSpacer(index * 80),
+      createVirtualTurn(index),
+      createVirtualTurn(index + 1),
+      createSpacer((3 - index) * 80),
+    );
   }
 
   render(initialIndex);
@@ -435,4 +464,98 @@ test("CopilotParser rejects truncated API history and flags an incomplete DOM fa
   assert.equal(result.messages.length, 4);
   assert.match(result.metadata.Warning, /export may be incomplete/);
   assert.equal(feed.scrollTop, 240);
+});
+
+test("CopilotParser API mode falls back to first prompt title when chatName is missing", async (t) => {
+  setupVirtualConversation(0);
+  const pages = [
+    {
+      conversationId: "test",
+      messages: [
+        {
+          author: "user",
+          messageId: "u1",
+          text: "Explain quantum entanglement",
+          turnCount: 1,
+        },
+        { author: "bot", messageId: "b1", text: "It is a phenomenon." },
+        { author: "user", messageId: "u2", text: "Follow up", turnCount: 2 },
+        { author: "bot", messageId: "b2", text: "More details." },
+      ],
+    },
+    { isLastPage: true },
+  ];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(pages.map((page) => JSON.stringify(page)).join("\n")),
+  );
+  const result = await new CopilotParser().parse({ full: true });
+  assert.equal(result.metadata.Method, "API");
+  assert.equal(result.title, "Explain quantum entanglement");
+});
+
+test("CopilotParser concurrent full DOM exports receive independent message copies", async (t) => {
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response("", { status: 403 }),
+  );
+  setupVirtualConversation(2);
+  const parser = new CopilotParser();
+  const [first, second] = await Promise.all([
+    parser.parse({ full: true, parserMode: "prefer_dom" }),
+    parser.parse({ full: true }),
+  ]);
+  first.messages[0].content = "MUTATED";
+  assert.equal(second.messages[0].content, "Prompt 1");
+});
+
+test("CopilotParser DOM fallback waits briefly for late replies and warns if still missing", async (t) => {
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response("", { status: 403 }),
+  );
+  const feed = setupVirtualConversation(0);
+  // Remove reply from turn 0 and prevent scrollTo from re-rendering it
+  const firstReply = feed.querySelector(
+    '[data-message-index="0"] [data-testid="copilot-message-div"]',
+  );
+  firstReply.remove();
+  feed.scrollTo = () => {};
+
+  const missingResult = await new CopilotParser().parse({
+    full: true,
+    parserMode: "prefer_dom",
+  });
+  assert.match(missingResult.metadata.Warning, /export may be incomplete/);
+
+  // Now simulate a late-rendering reply arriving on the next tick
+  const liveFeed = setupVirtualConversation(0);
+  liveFeed
+    .querySelector(
+      '[data-message-index="0"] [data-testid="copilot-message-div"]',
+    )
+    .remove();
+  setTimeout(() => {
+    const row0 = liveFeed.querySelector('[data-message-index="0"]');
+    if (row0) {
+      const replyWrap = document.createElement("div");
+      replyWrap.dataset.testid = "copilot-message-div";
+      const replyBody = document.createElement("div");
+      replyBody.dataset.testid = "markdown-reply";
+      replyBody.textContent = "Late reply";
+      replyWrap.appendChild(replyBody);
+      row0.appendChild(replyWrap);
+    }
+  }, 30);
+
+  const recoveredResult = await new CopilotParser().parse({
+    full: true,
+    parserMode: "prefer_dom",
+  });
+  assert.equal(recoveredResult.metadata.Warning, undefined);
+  assert.equal(recoveredResult.messages[1].content, "Late reply");
 });

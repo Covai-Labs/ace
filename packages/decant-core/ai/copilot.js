@@ -38,6 +38,85 @@ function formatCopilotReply(message) {
   );
 }
 
+function extractCopilotDocumentTitle() {
+  if (!document.title) return "Copilot Conversation";
+  const cleanTitle = document.title
+    .replace(/^Microsoft Copilot:\s*/i, "")
+    .replace(/\s*-\s*Microsoft Copilot$/i, "")
+    .replace(/\s*\|\s*Microsoft Copilot$/i, "")
+    .replace(/^Copilot:\s*/i, "")
+    .replace(/\s*-\s*Copilot$/i, "")
+    .replace(/\s*\|\s*Copilot$/i, "")
+    .replace(/Your AI companion/i, "")
+    .trim();
+  if (
+    cleanTitle &&
+    cleanTitle.toLowerCase() !== "microsoft copilot" &&
+    cleanTitle.toLowerCase() !== "copilot"
+  ) {
+    return cleanTitle;
+  }
+  return "Copilot Conversation";
+}
+
+function resolveCopilotTitle(title, messages) {
+  if (
+    title !== "Copilot Conversation" ||
+    !messages.length ||
+    messages[0].role !== "User"
+  ) {
+    return title;
+  }
+  const firstPrompt = messages[0].content.split("\n")[0].trim();
+  if (!firstPrompt) return title;
+  return firstPrompt.length > 40
+    ? `${firstPrompt.slice(0, 40)}...`
+    : firstPrompt;
+}
+
+function collectCopilotHistoryMessages(pages, conversationId) {
+  // Pages arrive newest first, each in chronological order. Turns can span pages.
+  const messages = [];
+  const seen = new Set();
+  let prompts = 0;
+  for (const page of pages.reverse()) {
+    if (page.result?.value && page.result.value !== "Success") return null;
+    if (page.conversationId && page.conversationId !== conversationId)
+      return null;
+    for (const message of page.messages ?? []) {
+      if (message.messageType || !["user", "bot"].includes(message.author))
+        continue;
+      if (!message.text?.trim()) return null;
+      if (message.messageId && seen.has(message.messageId)) continue;
+      seen.add(message.messageId);
+      const user = message.author === "user";
+      if (user) {
+        prompts++;
+        if (Number.isInteger(message.turnCount) && message.turnCount > prompts)
+          return null;
+      }
+      messages.push({
+        role: user ? "User" : "Copilot",
+        content: user ? message.text : formatCopilotReply(message),
+      });
+    }
+  }
+  return { messages, prompts };
+}
+
+function isHistoryConsistentWithDom(messages, prompts) {
+  if (!prompts) return false;
+  const mounted = document.querySelectorAll(CONVERSATION_TURN_SELECTOR);
+  if ([...mounted].some((row) => Number(row.dataset.messageIndex) >= prompts))
+    return false;
+  if (
+    messages.at(-1).role === "User" &&
+    mounted[mounted.length - 1]?.querySelector('[data-testid="markdown-reply"]')
+  )
+    return false;
+  return true;
+}
+
 async function fetchCopilotHistory(currentUrl) {
   const url = new URL(currentUrl);
   const conversationId = decodeURIComponent(url.pathname.split("/")[3]);
@@ -75,44 +154,13 @@ async function fetchCopilotHistory(currentUrl) {
   )
     return null;
 
-  // Pages arrive newest first, each in chronological order. Turns can span pages.
-  const messages = [];
-  const seen = new Set();
-  let prompts = 0;
-  for (const page of pages.reverse()) {
-    if (page.result?.value && page.result.value !== "Success") return null;
-    if (page.conversationId && page.conversationId !== conversationId)
-      return null;
-    for (const message of page.messages ?? []) {
-      if (message.messageType || !["user", "bot"].includes(message.author))
-        continue;
-      if (!message.text?.trim()) return null;
-      if (message.messageId && seen.has(message.messageId)) continue;
-      seen.add(message.messageId);
-      const user = message.author === "user";
-      if (user) {
-        prompts++;
-        if (Number.isInteger(message.turnCount) && message.turnCount > prompts)
-          return null;
-      }
-      messages.push({
-        role: user ? "User" : "Copilot",
-        content: user ? message.text : formatCopilotReply(message),
-      });
-    }
-  }
-  const mounted = document.querySelectorAll(CONVERSATION_TURN_SELECTOR);
+  const collected = collectCopilotHistoryMessages(pages, conversationId);
   if (
-    !prompts ||
-    [...mounted].some((row) => Number(row.dataset.messageIndex) >= prompts)
+    !collected ||
+    !isHistoryConsistentWithDom(collected.messages, collected.prompts)
   )
     return null;
-  if (
-    messages.at(-1).role === "User" &&
-    mounted[mounted.length - 1]?.querySelector('[data-testid="markdown-reply"]')
-  )
-    return null;
-  return { title: first.chatName?.trim(), messages };
+  return { title: first.chatName?.trim(), messages: collected.messages };
 }
 
 function hasHiddenLaterTurns(feed) {
@@ -134,10 +182,11 @@ async function collectVirtualHistory(feed, readTurns, url) {
   const isCurrent = () => feed.isConnected && window.location.href === url;
 
   function collectWindow() {
+    let hasUnfinished = false;
     for (const item of feed.querySelectorAll(VIRTUAL_TURN_SELECTOR)) {
       const row = item.querySelector(CONVERSATION_TURN_SELECTOR);
       if (!row) continue;
-      const index = Number(row.getAttribute("data-message-index"));
+      const index = Number(row.dataset.messageIndex);
       if (!Number.isSafeInteger(index) || index < 0) continue;
       const previous = turns.get(index);
       // A reply can finish rendering after its prompt comes into view.
@@ -145,7 +194,16 @@ async function collectVirtualHistory(feed, readTurns, url) {
         const messages = readTurns(row);
         if (messages.length >= (previous?.length ?? 0))
           turns.set(index, messages);
+        if ((turns.get(index)?.length ?? 0) < 2) hasUnfinished = true;
       }
+    }
+    return hasUnfinished;
+  }
+
+  async function waitForUnfinishedRows() {
+    for (let attempt = 0; attempt < 3 && Date.now() < deadline; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 75));
+      if (!isCurrent() || !collectWindow()) break;
     }
   }
 
@@ -158,12 +216,18 @@ async function collectVirtualHistory(feed, readTurns, url) {
       // Let Copilot's virtualizer mount the rows for the new scroll position.
       await new Promise((resolve) => setTimeout(resolve, 75));
       if (!isCurrent()) break;
-      collectWindow();
+      if (collectWindow()) await waitForUnfinishedRows();
       if (Math.abs(feed.scrollTop - before) < 1) break;
     }
   }
 
-  collectWindow();
+  if (
+    collectWindow() &&
+    feed.clientHeight > 0 &&
+    typeof feed.scrollTo === "function"
+  ) {
+    await waitForUnfinishedRows();
+  }
   if (!turns.size) return null;
   try {
     if (feed.clientHeight > 0 && typeof feed.scrollTo === "function") {
@@ -188,7 +252,10 @@ async function collectVirtualHistory(feed, readTurns, url) {
   return {
     messages: ordered.flatMap(([, messages]) => messages),
     incomplete:
-      missingLater || ordered.some(([index], expected) => index !== expected),
+      missingLater ||
+      ordered.some(
+        ([index, msgs], expected) => index !== expected || msgs.length < 2,
+      ),
   };
 }
 
@@ -235,6 +302,426 @@ export function isCopilotUrl(url) {
   return false;
 }
 
+const COPILOT_NOISE_SELECTORS = [
+  '[data-testid="message-item-reactions"]',
+  '[data-testid="user-message-reactions"]',
+  '[data-testid="copy-ai-message-button"]',
+  '[data-testid="copy-user-message-button"]',
+  '[data-testid="CopyButtonContainerTestId"]',
+  '[data-testid="CopyButtonTestId"]',
+  '[data-testid="FeedbackContainerTestId"]',
+  '[data-testid="feedback-button-testid"]',
+  '[data-testid="overflow-menu-button"]',
+  '[data-testid="share-message-button"]',
+  '[data-testid="message-thumbs-up-button"]',
+  '[data-testid="message-thumbs-down-button"]',
+  '[data-testid="message-read-aloud-button"]',
+  '[data-testid="regenerate-message-button-popover"]',
+  '[data-testid="chat-suggestion"]',
+  '[data-testid="loading-message"]',
+  ".fai-CopilotMessage__actions",
+  ".fai-SuggestionList",
+  ".fai-UserMessage__accessibleHeading",
+  ".fai-CopilotMessage__accessibleHeading",
+  '[class*="suggestedReplies"]',
+  '[class*="workingCard"]',
+  '[class*="WorkingCard"]',
+  '[class*="disclaimerText"]',
+  "cib-action-bar",
+  "cib-feedback-buttons",
+  "cib-message-actions",
+  ".sr-only",
+];
+
+function resolveHttpHref(rawUrl, baseUrl) {
+  try {
+    const parsed = new URL(rawUrl, baseUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
+      return null;
+    let finalHref = parsed.href;
+    if (
+      (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) &&
+      !rawUrl.endsWith("/") &&
+      finalHref.endsWith("/")
+    ) {
+      finalHref = finalHref.slice(0, -1);
+    }
+    return finalHref;
+  } catch {
+    return null;
+  }
+}
+
+function replaceDataUrlSpans(clone, ownerDoc, baseUrl) {
+  clone.querySelectorAll("span[data-url]").forEach((span) => {
+    const rawUrl = span.dataset.url;
+    if (!rawUrl || rawUrl.startsWith("ca://")) return;
+    const finalHref = resolveHttpHref(rawUrl, baseUrl);
+    if (!finalHref) return;
+    const a = ownerDoc.createElement("a");
+    a.href = finalHref;
+    a.textContent = span.textContent;
+    span.replaceWith(a);
+  });
+}
+
+function buildCitationLinks(rawJson, ownerDoc, baseUrl) {
+  if (!rawJson) return [];
+  try {
+    const citations = JSON.parse(rawJson);
+    if (!Array.isArray(citations)) return [];
+    const links = [];
+    for (const c of citations) {
+      if (!c || typeof c.url !== "string") continue;
+      const finalHref = resolveHttpHref(c.url, baseUrl);
+      if (!finalHref) continue;
+      const a = ownerDoc.createElement("a");
+      a.href = finalHref;
+      a.textContent = c.name || "source";
+      links.push(a);
+    }
+    return links;
+  } catch {
+    return [];
+  }
+}
+
+function replaceBebopCitations(clone, ownerDoc, baseUrl) {
+  clone
+    .querySelectorAll('.fai-BebopCitation, [class*="BebopCitation"]')
+    .forEach((btn) => {
+      const links = buildCitationLinks(
+        btn.dataset.groupedCitations,
+        ownerDoc,
+        baseUrl,
+      );
+      if (links.length > 0) {
+        const span = ownerDoc.createElement("span");
+        links.forEach((link, idx) => {
+          if (idx > 0) span.appendChild(ownerDoc.createTextNode(" "));
+          span.appendChild(link);
+        });
+        btn.replaceWith(span);
+        return;
+      }
+
+      const fallbackText = btn.textContent.trim();
+      if (fallbackText) {
+        const span = ownerDoc.createElement("span");
+        span.textContent = fallbackText;
+        btn.replaceWith(span);
+      } else {
+        btn.remove();
+      }
+    });
+}
+
+function standardizeCopilotCodeBlocks(clone) {
+  clone
+    .querySelectorAll('div.rounded-xl, div[class*="code-block"]')
+    .forEach((block) => {
+      const langEl = block.querySelector(
+        'span.capitalize, [class*="language-"]',
+      );
+      const codeEl = block.querySelector("code, pre");
+      if (!codeEl) return;
+      const lang = langEl ? langEl.innerText.trim().toLowerCase() : "";
+      const codeText = codeEl.innerText || codeEl.textContent;
+      const newPre = document.createElement("pre");
+      const newCode = document.createElement("code");
+      if (lang) {
+        newCode.className = `language-${lang}`;
+      }
+      newCode.textContent = codeText;
+      newPre.appendChild(newCode);
+      block.replaceWith(newPre);
+    });
+}
+
+function processCopilotAiElement(element) {
+  const clone = element.cloneNode(true);
+  COPILOT_NOISE_SELECTORS.forEach((sel) => {
+    clone.querySelectorAll(sel).forEach((el) => el.remove());
+  });
+
+  const ownerDoc = clone.ownerDocument || document;
+  const baseUrl =
+    (ownerDoc && ownerDoc.baseURI) ||
+    (typeof window !== "undefined" && window.location?.href) ||
+    "https://copilot.microsoft.com";
+
+  replaceDataUrlSpans(clone, ownerDoc, baseUrl);
+  replaceBebopCitations(clone, ownerDoc, baseUrl);
+  standardizeCopilotCodeBlocks(clone);
+  return clone;
+}
+
+function readCopilotTurns(nodes) {
+  const results = [];
+  nodes.forEach((node) => {
+    const dataContent = node.dataset?.content || "";
+    const dataAuthor = (node.dataset?.messageAuthorRole || "").toLowerCase();
+    const className = typeof node.className === "string" ? node.className : "";
+    const testId = node.dataset?.testid || "";
+
+    const isUser =
+      dataAuthor === "user" ||
+      testId === "chatQuestion" ||
+      testId === "chat-turn-user" ||
+      testId === "user-turn" ||
+      className.includes("UserMessage") ||
+      dataContent === "user-message" ||
+      className.includes("user-message") ||
+      testId === "user-message";
+
+    if (isUser) {
+      const targetNode =
+        node.querySelector(
+          '[data-testid="chatOutput"], [data-testid="user-message-content"], .fai-UserMessage__message, [data-content="user-message"]',
+        ) || node;
+      const clone = targetNode.cloneNode(true);
+      clone
+        .querySelectorAll(
+          ".fai-UserMessage__accessibleHeading, .sr-only, button",
+        )
+        .forEach((el) => el.remove());
+      const text = clone.innerText || clone.textContent;
+      if (text && text.trim()) {
+        results.push({ role: "User", content: text.trim() });
+      }
+    } else {
+      const targetNode =
+        node.querySelector('[data-testid="markdown-reply"]') ||
+        node.querySelector('[data-testid="ai-message-body"]') ||
+        node.querySelector('[data-testid="copilot-message-content"]') ||
+        node.querySelector(".fai-CopilotMessage__content") ||
+        node.querySelector('[class*="group/ai-message-item"]') ||
+        node;
+      const html = processCopilotAiElement(targetNode);
+      const markdown = convertToMarkdown(html);
+      if (markdown && markdown.trim()) {
+        results.push({ role: "Copilot", content: markdown });
+      }
+    }
+  });
+  return results;
+}
+
+function findTieredTurnElements() {
+  let turnElements = Array.from(
+    document.querySelectorAll(
+      '[data-testid="chatQuestion"], [data-testid="copilot-message-div"], [data-content="user-message"], [data-content="ai-message"], [data-content="assistant-message"], [data-message-author-role="user"], [data-message-author-role="assistant"], [data-testid="chat-turn-user"], [data-testid="chat-turn-bot"], [data-testid="chat-turn-assistant"], [data-testid="user-turn"], [data-testid="copilot-turn"], .fai-UserMessage, .fai-CopilotMessage',
+    ),
+  );
+  if (turnElements.length) {
+    return turnElements.filter(
+      (el) => !turnElements.some((other) => other !== el && other.contains(el)),
+    );
+  }
+
+  turnElements = Array.from(
+    document.querySelectorAll(
+      '[class*="group/user-message"], [class*="group/ai-message"], [class*="group/assistant-message"]',
+    ),
+  );
+  if (turnElements.length) return turnElements;
+
+  return Array.from(
+    document.querySelectorAll(
+      '[data-testid="user-message"], [data-testid="ai-message"], [data-testid="assistant-message"]',
+    ),
+  );
+}
+
+function extractFromCibSerp(rootDoc = document) {
+  try {
+    const cibSerp = rootDoc.querySelector("cib-serp");
+    const cibConversation =
+      cibSerp?.shadowRoot?.querySelector("cib-conversation");
+    if (!cibConversation?.shadowRoot) return [];
+    const results = [];
+    cibConversation.shadowRoot
+      .querySelectorAll("cib-chat-turn")
+      .forEach((turn) => {
+        const turnRoot = turn.shadowRoot || turn;
+        turnRoot.querySelectorAll("cib-message-group").forEach((group) => {
+          const source = (group.getAttribute("source") || "").toLowerCase();
+          const role = source === "user" ? "User" : "Copilot";
+          const groupRoot = group.shadowRoot || group;
+          groupRoot.querySelectorAll("cib-message").forEach((msg) => {
+            const msgRoot = msg.shadowRoot || msg;
+            if (role === "User") {
+              const text = msgRoot.textContent?.trim();
+              if (text) results.push({ role: "User", content: text });
+            } else {
+              const shared = msgRoot.querySelector("cib-shared") || msgRoot;
+              const md = convertToMarkdown(processCopilotAiElement(shared));
+              if (md && md.trim())
+                results.push({ role: "Copilot", content: md.trim() });
+            }
+          });
+        });
+      });
+    return results;
+  } catch (err) {
+    console.warn("[AI Exporter] Shadow DOM cib-serp extraction error:", err);
+    return [];
+  }
+}
+
+function extractFromCibLightDom() {
+  const results = [];
+  document.querySelectorAll("cib-chat-turn").forEach((turn) => {
+    const source = (turn.getAttribute("source") || "").toLowerCase();
+    const role = source === "user" ? "User" : "Copilot";
+    if (role === "User") {
+      const text = turn.innerText || turn.textContent;
+      if (text && text.trim())
+        results.push({ role: "User", content: text.trim() });
+    } else {
+      const markdown = convertToMarkdown(processCopilotAiElement(turn));
+      if (markdown && markdown.trim())
+        results.push({ role: "Copilot", content: markdown });
+    }
+  });
+  return results;
+}
+
+function extractFromDataTurnId() {
+  const results = [];
+  document.querySelectorAll("[data-turn-id]").forEach((node) => {
+    const roleAttr = (
+      node.dataset?.turnRole ||
+      node.dataset?.author ||
+      ""
+    ).toLowerCase();
+    const role = roleAttr.includes("user") ? "User" : "Copilot";
+    if (role === "User") {
+      const text = node.innerText || node.textContent;
+      if (text && text.trim())
+        results.push({ role: "User", content: text.trim() });
+    } else {
+      const markdown = convertToMarkdown(processCopilotAiElement(node));
+      if (markdown && markdown.trim())
+        results.push({ role: "Copilot", content: markdown });
+    }
+  });
+  return results;
+}
+
+function extractFromRoleArticles() {
+  const results = [];
+  document.querySelectorAll('[role="article"]').forEach((art) => {
+    const headingText = (
+      art.querySelector("h1, h2, h3, h4, h5, h6")?.textContent || ""
+    ).toLowerCase();
+    const ariaLabel = (
+      art.getAttribute("aria-label") ||
+      art.getAttribute("aria-labelledby") ||
+      ""
+    ).toLowerCase();
+    const className = typeof art.className === "string" ? art.className : "";
+
+    const isUser =
+      headingText.includes("you said") ||
+      ariaLabel.includes("user-message") ||
+      ariaLabel.includes("you said") ||
+      className.includes("UserMessage") ||
+      art.matches('[data-testid="chatQuestion"], [data-testid="user-message"]');
+
+    const isCopilot =
+      headingText.includes("copilot said") ||
+      ariaLabel.includes("copilot-message") ||
+      ariaLabel.includes("copilot said") ||
+      className.includes("CopilotMessage") ||
+      art.matches(
+        '[data-testid="copilot-message-div"], [data-testid="ai-message"]',
+      );
+
+    if (isUser) {
+      const clone = art.cloneNode(true);
+      clone
+        .querySelectorAll("h1, h2, h3, h4, h5, h6, .sr-only, button")
+        .forEach((el) => el.remove());
+      const text = clone.innerText || clone.textContent;
+      if (text && text.trim())
+        results.push({ role: "User", content: text.trim() });
+    } else if (isCopilot) {
+      const targetNode =
+        art.querySelector('[data-testid="markdown-reply"]') ||
+        art.querySelector(".fai-CopilotMessage__content") ||
+        art.querySelector('[data-testid="ai-message-body"]') ||
+        art;
+      const markdown = convertToMarkdown(processCopilotAiElement(targetNode));
+      if (markdown && markdown.trim())
+        results.push({ role: "Copilot", content: markdown });
+    }
+  });
+  return results;
+}
+
+function extractFromIframes() {
+  for (const iframe of document.querySelectorAll("iframe")) {
+    try {
+      const iframeDoc =
+        iframe.contentDocument || iframe.contentWindow?.document;
+      if (!iframeDoc) continue;
+      const iframeCib = extractFromCibSerp(iframeDoc);
+      if (iframeCib.length) return iframeCib;
+      const iframeTurns = Array.from(
+        iframeDoc.querySelectorAll(
+          '[data-testid="chatQuestion"], [data-testid="copilot-message-div"], [data-content="user-message"], [data-content="ai-message"]',
+        ),
+      );
+      if (iframeTurns.length) {
+        const results = readCopilotTurns(iframeTurns);
+        if (results.length) return results;
+      }
+    } catch {
+      // Ignore cross-origin iframe security restrictions
+    }
+  }
+  return [];
+}
+
+function extractDomFallbackMessages() {
+  const extractors = [
+    () => readCopilotTurns(findTieredTurnElements()),
+    () => extractFromCibSerp(document),
+    extractFromCibLightDom,
+    extractFromDataTurnId,
+    extractFromRoleArticles,
+    extractFromIframes,
+  ];
+  for (const extract of extractors) {
+    const messages = extract();
+    if (messages.length) return messages;
+  }
+  return [];
+}
+
+async function scanVirtualFeed(feed, currentUrl) {
+  let scan = historyScans.get(feed);
+  if (scan?.url !== currentUrl) {
+    const promise = collectVirtualHistory(
+      feed,
+      (row) =>
+        readCopilotTurns(
+          row.querySelectorAll(
+            '[data-testid="chatQuestion"], [data-testid="copilot-message-div"]',
+          ),
+        ),
+      currentUrl,
+    ).finally(() => {
+      if (historyScans.get(feed)?.promise === promise)
+        historyScans.delete(feed);
+    });
+    scan = { url: currentUrl, promise };
+    historyScans.set(feed, scan);
+  }
+  return scan.promise;
+}
+
 export class CopilotParser extends ChatParser {
   name = "Copilot";
   isAvailable(url) {
@@ -244,25 +731,7 @@ export class CopilotParser extends ChatParser {
   async parse({ full = false, parserMode = "auto" } = {}) {
     const currentUrl =
       typeof window === "undefined" ? "" : window.location?.href || "";
-    let title = "Copilot Conversation";
-    if (document.title) {
-      const cleanTitle = document.title
-        .replace(/^Microsoft Copilot:\s*/i, "")
-        .replace(/\s*-\s*Microsoft Copilot$/i, "")
-        .replace(/\s*\|\s*Microsoft Copilot$/i, "")
-        .replace(/^Copilot:\s*/i, "")
-        .replace(/\s*-\s*Copilot$/i, "")
-        .replace(/\s*\|\s*Copilot$/i, "")
-        .replace(/Your AI companion/i, "")
-        .trim();
-      if (
-        cleanTitle &&
-        cleanTitle.toLowerCase() !== "microsoft copilot" &&
-        cleanTitle.toLowerCase() !== "copilot"
-      ) {
-        title = cleanTitle;
-      }
-    }
+    let title = extractCopilotDocumentTitle();
 
     const savedChat =
       /^https:\/\/(?:www\.)?copilot\.com\/chat\/conversation\/[^/?#]+\/?(?:[?#]|$)/i.test(
@@ -274,7 +743,7 @@ export class CopilotParser extends ChatParser {
         throw new Error("Copilot conversation changed during export");
       if (history) {
         return {
-          title: history.title || title,
+          title: resolveCopilotTitle(history.title || title, history.messages),
           messages: history.messages,
           url: currentUrl,
           metadata: {
@@ -289,516 +758,18 @@ export class CopilotParser extends ChatParser {
 
     let messages = [];
     let incompleteHistory = false;
-
-    // Helper to process code blocks and links before HTML-to-markdown conversion
-    const processAiElement = (element) => {
-      const clone = element.cloneNode(true);
-
-      // Remove UI noise elements
-      const noiseSelectors = [
-        '[data-testid="message-item-reactions"]',
-        '[data-testid="user-message-reactions"]',
-        '[data-testid="copy-ai-message-button"]',
-        '[data-testid="copy-user-message-button"]',
-        '[data-testid="CopyButtonContainerTestId"]',
-        '[data-testid="CopyButtonTestId"]',
-        '[data-testid="FeedbackContainerTestId"]',
-        '[data-testid="feedback-button-testid"]',
-        '[data-testid="overflow-menu-button"]',
-        '[data-testid="share-message-button"]',
-        '[data-testid="message-thumbs-up-button"]',
-        '[data-testid="message-thumbs-down-button"]',
-        '[data-testid="message-read-aloud-button"]',
-        '[data-testid="regenerate-message-button-popover"]',
-        '[data-testid="chat-suggestion"]',
-        '[data-testid="loading-message"]',
-        ".fai-CopilotMessage__actions",
-        ".fai-SuggestionList",
-        ".fai-UserMessage__accessibleHeading",
-        ".fai-CopilotMessage__accessibleHeading",
-        '[class*="suggestedReplies"]',
-        '[class*="workingCard"]',
-        '[class*="WorkingCard"]',
-        '[class*="disclaimerText"]',
-        "cib-action-bar",
-        "cib-feedback-buttons",
-        "cib-message-actions",
-        ".sr-only",
-      ];
-      noiseSelectors.forEach((sel) => {
-        clone.querySelectorAll(sel).forEach((el) => el.remove());
-      });
-
-      const ownerDoc = clone.ownerDocument || document;
-      const baseUrl =
-        (ownerDoc && ownerDoc.baseURI) ||
-        (typeof window !== "undefined" && window.location?.href) ||
-        "https://copilot.microsoft.com";
-
-      // Transform data-url span buttons into standard anchor tags
-      clone.querySelectorAll("span[data-url]").forEach((span) => {
-        const rawUrl = span.getAttribute("data-url");
-        if (rawUrl && !rawUrl.startsWith("ca://")) {
-          try {
-            const parsed = new URL(rawUrl, baseUrl);
-            if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-              let finalHref = parsed.href;
-              if (
-                (rawUrl.startsWith("http://") ||
-                  rawUrl.startsWith("https://")) &&
-                !rawUrl.endsWith("/") &&
-                finalHref.endsWith("/")
-              ) {
-                finalHref = finalHref.slice(0, -1);
-              }
-              const a = ownerDoc.createElement("a");
-              a.href = finalHref;
-              a.textContent = span.textContent;
-              span.replaceWith(a);
-            }
-          } catch {
-            // Ignore malformed URL
-          }
-        }
-      });
-
-      // Transform Bebop / Fluent citation buttons into standard anchor links
-      clone
-        .querySelectorAll('.fai-BebopCitation, [class*="BebopCitation"]')
-        .forEach((btn) => {
-          const rawJson = btn.getAttribute("data-grouped-citations");
-          if (rawJson) {
-            try {
-              const citations = JSON.parse(rawJson);
-              if (Array.isArray(citations) && citations.length > 0) {
-                const links = [];
-                for (const c of citations) {
-                  if (c && typeof c.url === "string") {
-                    try {
-                      const parsed = new URL(c.url, baseUrl);
-                      if (
-                        parsed.protocol === "http:" ||
-                        parsed.protocol === "https:"
-                      ) {
-                        let finalHref = parsed.href;
-                        if (
-                          (c.url.startsWith("http://") ||
-                            c.url.startsWith("https://")) &&
-                          !c.url.endsWith("/") &&
-                          finalHref.endsWith("/")
-                        ) {
-                          finalHref = finalHref.slice(0, -1);
-                        }
-                        const a = ownerDoc.createElement("a");
-                        a.href = finalHref;
-                        a.textContent = c.name || "source";
-                        links.push(a);
-                      }
-                    } catch {
-                      // Skip invalid citation URL
-                    }
-                  }
-                }
-                if (links.length > 0) {
-                  const span = ownerDoc.createElement("span");
-                  links.forEach((link, idx) => {
-                    if (idx > 0) span.appendChild(ownerDoc.createTextNode(" "));
-                    span.appendChild(link);
-                  });
-                  btn.replaceWith(span);
-                  return;
-                }
-              }
-            } catch {
-              // Ignore malformed citation JSON
-            }
-          }
-
-          const fallbackText = btn.textContent.trim();
-          if (fallbackText) {
-            const span = ownerDoc.createElement("span");
-            span.textContent = fallbackText;
-            btn.replaceWith(span);
-          } else {
-            btn.remove();
-          }
-        });
-
-      // Standardize code blocks with language labels
-      clone
-        .querySelectorAll('div.rounded-xl, div[class*="code-block"]')
-        .forEach((block) => {
-          const langEl = block.querySelector(
-            'span.capitalize, [class*="language-"]',
-          );
-          const codeEl = block.querySelector("code, pre");
-          if (codeEl) {
-            const lang = langEl ? langEl.innerText.trim().toLowerCase() : "";
-            const codeText = codeEl.innerText || codeEl.textContent;
-            const newPre = document.createElement("pre");
-            const newCode = document.createElement("code");
-            if (lang) {
-              newCode.className = `language-${lang}`;
-            }
-            newCode.textContent = codeText;
-            newPre.appendChild(newCode);
-            block.replaceWith(newPre);
-          }
-        });
-
-      return clone;
-    };
-
-    // Multi-tier DOM extraction strategy
-
-    // Tier 1: Modern M365 Copilot / Bebop layout & data-content markers
-    let turnElements = Array.from(
-      document.querySelectorAll(
-        '[data-testid="chatQuestion"], [data-testid="copilot-message-div"], [data-content="user-message"], [data-content="ai-message"], [data-content="assistant-message"], [data-message-author-role="user"], [data-message-author-role="assistant"], [data-testid="chat-turn-user"], [data-testid="chat-turn-bot"], [data-testid="chat-turn-assistant"], [data-testid="user-turn"], [data-testid="copilot-turn"], .fai-UserMessage, .fai-CopilotMessage',
-      ),
-    );
-
-    // Filter out nested matches
-    if (turnElements.length) {
-      turnElements = turnElements.filter(
-        (el) =>
-          !turnElements.some((other) => other !== el && other.contains(el)),
-      );
-    }
-
-    // Tier 2: Tailwind group classes if direct markers are absent
-    if (!turnElements.length) {
-      turnElements = Array.from(
-        document.querySelectorAll(
-          '[class*="group/user-message"], [class*="group/ai-message"], [class*="group/assistant-message"]',
-        ),
-      );
-    }
-
-    // Tier 3: testid attributes
-    if (!turnElements.length) {
-      turnElements = Array.from(
-        document.querySelectorAll(
-          '[data-testid="user-message"], [data-testid="ai-message"], [data-testid="assistant-message"]',
-        ),
-      );
-    }
-
-    const readTurns = (nodes) => {
-      const results = [];
-      nodes.forEach((node) => {
-        const dataContent = node.getAttribute("data-content") || "";
-        const dataAuthor = (
-          node.getAttribute("data-message-author-role") || ""
-        ).toLowerCase();
-        const className =
-          typeof node.className === "string" ? node.className : "";
-        const testId = node.getAttribute("data-testid") || "";
-
-        const isUser =
-          dataAuthor === "user" ||
-          testId === "chatQuestion" ||
-          testId === "chat-turn-user" ||
-          testId === "user-turn" ||
-          className.includes("UserMessage") ||
-          dataContent === "user-message" ||
-          className.includes("user-message") ||
-          testId === "user-message";
-
-        if (isUser) {
-          const targetNode =
-            node.querySelector(
-              '[data-testid="chatOutput"], [data-testid="user-message-content"], .fai-UserMessage__message, [data-content="user-message"]',
-            ) || node;
-          const clone = targetNode.cloneNode(true);
-          clone
-            .querySelectorAll(
-              ".fai-UserMessage__accessibleHeading, .sr-only, button",
-            )
-            .forEach((el) => el.remove());
-          const text = clone.innerText || clone.textContent;
-          if (text && text.trim()) {
-            results.push({ role: "User", content: text.trim() });
-          }
-        } else {
-          const targetNode =
-            node.querySelector('[data-testid="markdown-reply"]') ||
-            node.querySelector('[data-testid="ai-message-body"]') ||
-            node.querySelector('[data-testid="copilot-message-content"]') ||
-            node.querySelector(".fai-CopilotMessage__content") ||
-            node.querySelector('[class*="group/ai-message-item"]') ||
-            node;
-          const html = processAiElement(targetNode);
-          const markdown = convertToMarkdown(html);
-          if (markdown && markdown.trim()) {
-            results.push({ role: "Copilot", content: markdown });
-          }
-        }
-      });
-      return results;
-    };
-
     const feed =
       full && savedChat ? document.querySelector(VIRTUAL_FEED_SELECTOR) : null;
     if (feed) {
-      let scan = historyScans.get(feed);
-      if (scan?.url !== currentUrl) {
-        const promise = collectVirtualHistory(
-          feed,
-          (row) =>
-            readTurns(
-              row.querySelectorAll(
-                '[data-testid="chatQuestion"], [data-testid="copilot-message-div"]',
-              ),
-            ),
-          currentUrl,
-        ).finally(() => {
-          if (historyScans.get(feed)?.promise === promise)
-            historyScans.delete(feed);
-        });
-        scan = { url: currentUrl, promise };
-        historyScans.set(feed, scan);
-      }
-      const history = await scan.promise;
+      const history = await scanVirtualFeed(feed, currentUrl);
       if (history) {
-        messages = history.messages;
+        messages = history.messages.map((msg) => ({ ...msg }));
         incompleteHistory = history.incomplete;
       }
     }
-    if (!messages.length) messages = readTurns(turnElements);
+    if (!messages.length) messages = extractDomFallbackMessages();
 
-    // Helper to extract messages from Shadow DOM cib-serp components (Classic Bing Chat / Copilot)
-    const extractFromCibSerp = (rootDoc = document) => {
-      try {
-        const cibSerp = rootDoc.querySelector("cib-serp");
-        if (!cibSerp || !cibSerp.shadowRoot) return [];
-        const cibConversation =
-          cibSerp.shadowRoot.querySelector("cib-conversation");
-        if (!cibConversation || !cibConversation.shadowRoot) return [];
-        const cibTurns =
-          cibConversation.shadowRoot.querySelectorAll("cib-chat-turn");
-        const results = [];
-
-        cibTurns.forEach((turn) => {
-          const turnRoot = turn.shadowRoot || turn;
-          const msgGroups = turnRoot.querySelectorAll("cib-message-group");
-          msgGroups.forEach((group) => {
-            const source = (group.getAttribute("source") || "").toLowerCase();
-            const role = source === "user" ? "User" : "Copilot";
-            const groupRoot = group.shadowRoot || group;
-            const cibMessages = groupRoot.querySelectorAll("cib-message");
-
-            cibMessages.forEach((msg) => {
-              const msgRoot = msg.shadowRoot || msg;
-              if (role === "User") {
-                const text = msgRoot.textContent?.trim();
-                if (text) results.push({ role: "User", content: text });
-              } else {
-                const shared = msgRoot.querySelector("cib-shared") || msgRoot;
-                const html = processAiElement(shared);
-                const md = convertToMarkdown(html);
-                if (md && md.trim())
-                  results.push({ role: "Copilot", content: md.trim() });
-              }
-            });
-          });
-        });
-        return results;
-      } catch (err) {
-        console.warn(
-          "[AI Exporter] Shadow DOM cib-serp extraction error:",
-          err,
-        );
-        return [];
-      }
-    };
-
-    // Tier 4: Shadow DOM cib-serp components
-    if (!messages.length) {
-      const cibMessages = extractFromCibSerp(document);
-      if (cibMessages.length) {
-        messages.push(...cibMessages);
-      }
-    }
-
-    // Tier 5: Web components in light DOM (cib-chat-turn / cib-message-group)
-    if (!messages.length) {
-      const cibTurns = document.querySelectorAll("cib-chat-turn");
-      if (cibTurns.length) {
-        cibTurns.forEach((turn) => {
-          const source = (turn.getAttribute("source") || "").toLowerCase();
-          const role = source === "user" ? "User" : "Copilot";
-          if (role === "User") {
-            const text = turn.innerText || turn.textContent;
-            if (text && text.trim()) {
-              messages.push({ role: "User", content: text.trim() });
-            }
-          } else {
-            const html = processAiElement(turn);
-            const markdown = convertToMarkdown(html);
-            if (markdown && markdown.trim()) {
-              messages.push({ role: "Copilot", content: markdown });
-            }
-          }
-        });
-      }
-    }
-
-    // Tier 6: React [data-turn-id] layout
-    if (!messages.length) {
-      const turnNodes = document.querySelectorAll("[data-turn-id]");
-      turnNodes.forEach((node) => {
-        const roleAttr = (
-          node.getAttribute("data-turn-role") ||
-          node.getAttribute("data-author") ||
-          ""
-        ).toLowerCase();
-        const role = roleAttr.includes("user") ? "User" : "Copilot";
-
-        if (role === "User") {
-          const text = node.innerText || node.textContent;
-          if (text && text.trim()) {
-            messages.push({ role: "User", content: text.trim() });
-          }
-        } else {
-          const html = processAiElement(node);
-          const markdown = convertToMarkdown(html);
-          if (markdown && markdown.trim()) {
-            messages.push({ role: "Copilot", content: markdown });
-          }
-        }
-      });
-    }
-
-    // Tier 7: Universal role="article" scanner for Copilot
-    if (!messages.length) {
-      const articles = Array.from(
-        document.querySelectorAll('[role="article"]'),
-      );
-      articles.forEach((art) => {
-        const headingText = (
-          art.querySelector("h1, h2, h3, h4, h5, h6")?.textContent || ""
-        ).toLowerCase();
-        const ariaLabel = (
-          art.getAttribute("aria-label") ||
-          art.getAttribute("aria-labelledby") ||
-          ""
-        ).toLowerCase();
-        const className =
-          typeof art.className === "string" ? art.className : "";
-
-        const isUser =
-          headingText.includes("you said") ||
-          ariaLabel.includes("user-message") ||
-          ariaLabel.includes("you said") ||
-          className.includes("UserMessage") ||
-          art.matches(
-            '[data-testid="chatQuestion"], [data-testid="user-message"]',
-          );
-
-        const isCopilot =
-          headingText.includes("copilot said") ||
-          ariaLabel.includes("copilot-message") ||
-          ariaLabel.includes("copilot said") ||
-          className.includes("CopilotMessage") ||
-          art.matches(
-            '[data-testid="copilot-message-div"], [data-testid="ai-message"]',
-          );
-
-        if (isUser) {
-          const clone = art.cloneNode(true);
-          clone
-            .querySelectorAll("h1, h2, h3, h4, h5, h6, .sr-only, button")
-            .forEach((el) => el.remove());
-          const text = clone.innerText || clone.textContent;
-          if (text && text.trim()) {
-            messages.push({ role: "User", content: text.trim() });
-          }
-        } else if (isCopilot) {
-          const targetNode =
-            art.querySelector('[data-testid="markdown-reply"]') ||
-            art.querySelector(".fai-CopilotMessage__content") ||
-            art.querySelector('[data-testid="ai-message-body"]') ||
-            art;
-          const html = processAiElement(targetNode);
-          const markdown = convertToMarkdown(html);
-          if (markdown && markdown.trim()) {
-            messages.push({ role: "Copilot", content: markdown });
-          }
-        }
-      });
-    }
-
-    // Tier 8: Check embedded iframe documents (e.g. Edge Sidebar panel iframe)
-    if (!messages.length) {
-      const iframes = Array.from(document.querySelectorAll("iframe"));
-      for (const iframe of iframes) {
-        try {
-          const iframeDoc =
-            iframe.contentDocument || iframe.contentWindow?.document;
-          if (iframeDoc) {
-            const iframeCib = extractFromCibSerp(iframeDoc);
-            if (iframeCib.length) {
-              messages.push(...iframeCib);
-              break;
-            }
-            const iframeTurns = Array.from(
-              iframeDoc.querySelectorAll(
-                '[data-testid="chatQuestion"], [data-testid="copilot-message-div"], [data-content="user-message"], [data-content="ai-message"]',
-              ),
-            );
-            if (iframeTurns.length) {
-              iframeTurns.forEach((node) => {
-                const dataContent = node.getAttribute("data-content") || "";
-                const testId = node.getAttribute("data-testid") || "";
-                const isUser =
-                  testId === "chatQuestion" ||
-                  dataContent === "user-message" ||
-                  testId === "user-message";
-                if (isUser) {
-                  const targetNode =
-                    node.querySelector(
-                      '[data-testid="chatOutput"], .fai-UserMessage__message, [data-content="user-message"]',
-                    ) || node;
-                  const text = targetNode.innerText || targetNode.textContent;
-                  if (text && text.trim())
-                    messages.push({ role: "User", content: text.trim() });
-                } else {
-                  const targetNode =
-                    node.querySelector('[data-testid="markdown-reply"]') ||
-                    node.querySelector('[data-testid="ai-message-body"]') ||
-                    node;
-                  const html = processAiElement(targetNode);
-                  const markdown = convertToMarkdown(html);
-                  if (markdown && markdown.trim()) {
-                    messages.push({ role: "Copilot", content: markdown });
-                  }
-                }
-              });
-              if (messages.length) break;
-            }
-          }
-        } catch {
-          // Ignore cross-origin iframe security restrictions
-        }
-      }
-    }
-
-    // Fallback title generation if default title is generic
-    if (
-      title === "Copilot Conversation" &&
-      messages.length > 0 &&
-      messages[0].role === "User"
-    ) {
-      const firstPrompt = messages[0].content.split("\n")[0].trim();
-      if (firstPrompt) {
-        title =
-          firstPrompt.length > 40
-            ? `${firstPrompt.slice(0, 40)}...`
-            : firstPrompt;
-      }
-    }
-
+    title = resolveCopilotTitle(title, messages);
     const metadata = {
       Source: "Copilot",
       Date: new Date().toLocaleString(),
