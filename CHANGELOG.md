@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.30.1](https://github.com/Covai-Labs/ace/compare/v1.30.0...v1.30.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* **copilot:** export full saved conversations with API and DOM fallback ([#273](https://github.com/Covai-Labs/ace/issues/273)) ([dd3cb0f](https://github.com/Covai-Labs/ace/commit/dd3cb0f1b9a2b2e394ab6f1661775b135ef5cdda))
+
 ## [1.30.0](https://github.com/Covai-Labs/ace/compare/v1.29.2...v1.30.0) (2026-12-12)
 
 
