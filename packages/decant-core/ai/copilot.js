@@ -78,6 +78,7 @@ function collectCopilotHistoryMessages(pages, conversationId) {
   // Pages arrive newest first, each in chronological order. Turns can span pages.
   const messages = [];
   const seen = new Set();
+  const turnsWithReply = new Set();
   let prompts = 0;
   for (const page of pages.reverse()) {
     if (page.result?.value && page.result.value !== "Success") return null;
@@ -94,6 +95,8 @@ function collectCopilotHistoryMessages(pages, conversationId) {
         prompts++;
         if (Number.isInteger(message.turnCount) && message.turnCount > prompts)
           return null;
+      } else if (prompts > 0) {
+        turnsWithReply.add(prompts - 1);
       }
       messages.push({
         role: user ? "User" : "Copilot",
@@ -101,19 +104,21 @@ function collectCopilotHistoryMessages(pages, conversationId) {
       });
     }
   }
-  return { messages, prompts };
+  return { messages, prompts, turnsWithReply };
 }
 
-function isHistoryConsistentWithDom(messages, prompts) {
+function isHistoryConsistentWithDom(turnsWithReply, prompts) {
   if (!prompts) return false;
   const mounted = document.querySelectorAll(CONVERSATION_TURN_SELECTOR);
-  if ([...mounted].some((row) => Number(row.dataset.messageIndex) >= prompts))
-    return false;
-  if (
-    messages.at(-1).role === "User" &&
-    mounted[mounted.length - 1]?.querySelector('[data-testid="markdown-reply"]')
-  )
-    return false;
+  for (const row of mounted) {
+    const index = Number(row.dataset.messageIndex);
+    if (index >= prompts) return false;
+    if (
+      row.querySelector('[data-testid="markdown-reply"]') &&
+      !turnsWithReply.has(index)
+    )
+      return false;
+  }
   return true;
 }
 
@@ -157,7 +162,7 @@ async function fetchCopilotHistory(currentUrl) {
   const collected = collectCopilotHistoryMessages(pages, conversationId);
   if (
     !collected ||
-    !isHistoryConsistentWithDom(collected.messages, collected.prompts)
+    !isHistoryConsistentWithDom(collected.turnsWithReply, collected.prompts)
   )
     return null;
   return { title: first.chatName?.trim(), messages: collected.messages };
@@ -765,6 +770,8 @@ export class CopilotParser extends ChatParser {
       if (history) {
         messages = history.messages.map((msg) => ({ ...msg }));
         incompleteHistory = history.incomplete;
+      } else {
+        incompleteHistory = true;
       }
     }
     if (!messages.length) messages = extractDomFallbackMessages();

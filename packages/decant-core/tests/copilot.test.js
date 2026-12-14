@@ -559,3 +559,48 @@ test("CopilotParser DOM fallback waits briefly for late replies and warns if sti
   assert.equal(recoveredResult.metadata.Warning, undefined);
   assert.equal(recoveredResult.messages[1].content, "Late reply");
 });
+
+test("CopilotParser rejects API history that omits a mounted reply from an earlier turn", async (t) => {
+  setupVirtualConversation(0);
+  const pages = [
+    {
+      conversationId: "test",
+      messages: [
+        { author: "user", messageId: "u1", text: "Prompt 1", turnCount: 1 },
+        { author: "user", messageId: "u2", text: "Prompt 2", turnCount: 2 },
+        { author: "bot", messageId: "b2", text: "Reply 2" },
+      ],
+    },
+    { isLastPage: true },
+  ];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(pages.map((page) => JSON.stringify(page)).join("\n")),
+  );
+  const result = await new CopilotParser().parse({ full: true });
+  assert.equal(result.metadata.Method, "DOM");
+  assert.equal(result.messages[1].content, "**Reply 1**");
+});
+
+test("CopilotParser warns when virtual feed scan returns null on full saved chat export", async (t) => {
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response("", { status: 403 }),
+  );
+  const feed = setupVirtualConversation(0);
+  // Wrap turns in an extra nested container so direct :scope > [data-virtualizer-index] finds nothing
+  const nested = document.createElement("div");
+  while (feed.firstChild) nested.appendChild(feed.firstChild);
+  feed.appendChild(nested);
+
+  const result = await new CopilotParser().parse({
+    full: true,
+    parserMode: "prefer_dom",
+  });
+  assert.equal(result.metadata.Method, "DOM");
+  assert.equal(result.messages.length, 4);
+  assert.match(result.metadata.Warning, /export may be incomplete/);
+});
