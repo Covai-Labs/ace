@@ -299,5 +299,3 @@ Sample test fixtures located in [`tests/fixtures/`](tests/fixtures/) consist of 
     <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=Covai-Labs/ace&type=Date" width="500" />
   </picture>
 </a>
- 
-
