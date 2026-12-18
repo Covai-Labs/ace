@@ -1,0 +1,204 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { parseHTML } from "linkedom";
+import { LumoParser } from "../ai/lumo.js";
+
+function installDom(html, url = "https://lumo.proton.me/u/2/c/test-thread") {
+  const { window, document, HTMLElement, Node, DOMParser } = parseHTML(html);
+  Object.defineProperty(window, "location", {
+    value: { href: url },
+    configurable: true,
+  });
+  global.window = window;
+  global.document = document;
+  global.HTMLElement = HTMLElement;
+  global.Node = Node;
+  global.DOMParser = DOMParser;
+  return { window, document };
+}
+
+function buildRowHtml(index, role, text) {
+  const body =
+    role === "user"
+      ? `<div class="user-msg-container"><div class="lumo-markdown"><p>${text}</p></div></div>`
+      : `<div class="assistant-msg-container"><div class="progressive-markdown-content"><p>${text}</p></div></div>`;
+  return `<div class="lumo-message-chain__virtual-row" data-index="${index}" data-measured-at-width="720"><div class="lumo-chat-item flex" data-message-role="${role}">${body}</div></div>`;
+}
+
+function buildGapHtml() {
+  return `<div class="lumo-message-chain__gap" aria-hidden="true" style="block-size: 120px;"><div class="lumo-chat-item conversation-message-skeleton conversation-message-skeleton--reserved"></div></div>`;
+}
+
+function mountVirtualChain(
+  document,
+  turns,
+  initialStart,
+  windowSize,
+  opts = {},
+) {
+  const chain = document.querySelector(".lumo-message-chain");
+  const list = chain.querySelector(".lumo-message-chain__virtual-list");
+  const rowHeight = opts.rowHeight ?? 200;
+  const clientHeight = opts.clientHeight ?? 400;
+  const scrollHeight = turns.length * rowHeight;
+  let scrollTop =
+    opts.initialScrollTop ?? Math.max(0, initialStart * rowHeight);
+
+  const renderRange = (start) => {
+    const clampedStart = Math.max(
+      0,
+      Math.min(turns.length - windowSize, start),
+    );
+    const end = Math.min(turns.length, clampedStart + windowSize);
+    const parts = [];
+    for (let i = 0; i < turns.length; i++) {
+      if (i >= clampedStart && i < end) {
+        parts.push(buildRowHtml(i, turns[i].role, turns[i].text));
+      } else {
+        parts.push(buildGapHtml());
+      }
+    }
+    list.innerHTML = parts.join("");
+    chain.setAttribute("data-rendering-mounted", String(end - clampedStart));
+  };
+
+  Object.defineProperty(chain, "clientHeight", {
+    get: () => clientHeight,
+    configurable: true,
+  });
+  Object.defineProperty(chain, "scrollHeight", {
+    get: () => scrollHeight,
+    configurable: true,
+  });
+  Object.defineProperty(chain, "scrollTop", {
+    get: () => scrollTop,
+    set: (v) => {
+      scrollTop = Math.max(0, Math.min(scrollHeight - clientHeight, v));
+    },
+    configurable: true,
+  });
+  chain.scrollTo = ({ top }) => {
+    scrollTop = Math.max(0, Math.min(scrollHeight - clientHeight, top));
+    const start = Math.floor(scrollTop / rowHeight);
+    renderRange(start);
+    opts.onScroll?.(scrollTop);
+  };
+
+  renderRange(initialStart);
+  return {
+    chain,
+    getScrollTop: () => scrollTop,
+  };
+}
+
+test("LumoParser scans upward through virtualized rows and restores scroll position", async () => {
+  const turns = Array.from({ length: 10 }, (_, i) => ({
+    role: i % 2 === 0 ? "user" : "assistant",
+    text: `Turn ${i} content`,
+  }));
+
+  const html = `<!doctype html><html><head><title>Long Chat - Lumo</title></head><body>
+    <div class="conversation-header-title-view"><button>Long Chat</button></div>
+    <div class="lumo-message-chain lumo-message-chain--virtual" data-rendering-mode="virtual" data-rendering-total="${turns.length}" data-rendering-mounted="3">
+      <div class="lumo-message-chain__virtual-list"></div>
+    </div>
+  </body></html>`;
+
+  const { document } = installDom(html);
+  const startTop = (turns.length - 2) * 200; // at bottom
+  const { getScrollTop } = mountVirtualChain(document, turns, 7, 3, {
+    rowHeight: 200,
+    clientHeight: 400,
+    initialScrollTop: startTop,
+  });
+
+  const parser = new LumoParser();
+  const result = await parser.parse();
+
+  assert.equal(result.title, "Long Chat");
+  assert.equal(result.messages.length, turns.length);
+  assert.equal(result.metadata.Warning, undefined);
+  assert.deepEqual(
+    result.messages.map((m) => m.content),
+    turns.map((t) => t.text),
+  );
+  assert.deepEqual(
+    result.messages.map((m) => m.role),
+    turns.map((t) => (t.role === "user" ? "User" : "Lumo")),
+  );
+  assert.equal(getScrollTop(), startTop);
+});
+
+test("LumoParser scans both directions when starting in the middle of a virtualized thread", async () => {
+  const turns = Array.from({ length: 10 }, (_, i) => ({
+    role: i % 2 === 0 ? "user" : "assistant",
+    text: `Middle turn ${i}`,
+  }));
+
+  const html = `<!doctype html><html><head><title>Middle Chat - Lumo</title></head><body>
+    <div class="conversation-header-title-view"><button>Middle Chat</button></div>
+    <div class="lumo-message-chain lumo-message-chain--virtual" data-rendering-mode="virtual" data-rendering-total="${turns.length}" data-rendering-mounted="3">
+      <div class="lumo-message-chain__virtual-list"></div>
+    </div>
+  </body></html>`;
+
+  const { document } = installDom(html);
+  const middleTop = 4 * 200;
+  const { getScrollTop } = mountVirtualChain(document, turns, 4, 3, {
+    rowHeight: 200,
+    clientHeight: 400,
+    initialScrollTop: middleTop,
+  });
+
+  const parser = new LumoParser();
+  const result = await parser.parse();
+
+  assert.equal(result.messages.length, turns.length);
+  assert.equal(result.metadata.Warning, undefined);
+  assert.deepEqual(
+    result.messages.map((m) => m.content),
+    turns.map((t) => t.text),
+  );
+  assert.equal(getScrollTop(), middleTop);
+});
+
+test("LumoParser warns when virtualized rows cannot be scrolled into view", async () => {
+  const html = `<!doctype html><html><head><title>Partial Chat - Lumo</title></head><body>
+    <div class="conversation-header-title-view"><button>Partial Chat</button></div>
+    <div class="lumo-message-chain lumo-message-chain--virtual" data-rendering-mode="virtual" data-rendering-total="64" data-rendering-mounted="2">
+      <div class="lumo-message-chain__virtual-list">
+        ${buildGapHtml()}
+        ${buildRowHtml(62, "user", "Last question")}
+        ${buildRowHtml(63, "assistant", "Last answer")}
+      </div>
+    </div>
+  </body></html>`;
+
+  installDom(html);
+  const parser = new LumoParser();
+  const result = await parser.parse();
+
+  assert.equal(result.messages.length, 2);
+  assert.equal(result.messages[0].content, "Last question");
+  assert.equal(result.messages[1].content, "Last answer");
+  assert.match(result.metadata.Warning, /only rendered 2 of 64 turns/i);
+});
+
+test("LumoParser works without data-rendering-total and warns if gaps remain", async () => {
+  const html = `<!doctype html><html><head><title>No Total - Lumo</title></head><body>
+    <div class="lumo-message-chain lumo-message-chain--virtual" data-rendering-mode="virtual">
+      <div class="lumo-message-chain__virtual-list">
+        ${buildGapHtml()}
+        ${buildRowHtml(5, "user", "Prompt 5")}
+        ${buildRowHtml(6, "assistant", "Reply 6")}
+      </div>
+    </div>
+  </body></html>`;
+
+  installDom(html);
+  const parser = new LumoParser();
+  const result = await parser.parse();
+
+  assert.equal(result.messages.length, 2);
+  assert.match(result.metadata.Warning, /did not render every turn/i);
+});
