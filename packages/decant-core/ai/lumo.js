@@ -9,6 +9,7 @@ const MESSAGE_ITEM_SELECTOR = ".lumo-chat-item[data-message-role]";
 const VIRTUAL_SCAN_DEADLINE_MS = 15_000;
 const VIRTUAL_SETTLE_DELAY_MS = 75;
 const VIRTUAL_UNFINISHED_RETRIES = 3;
+const inFlightVirtualCollections = new WeakMap();
 
 function extractMessage(el, fallbackDoc = document) {
   const roleAttr = el.getAttribute("data-message-role");
@@ -102,8 +103,9 @@ function isVirtualChain(chain) {
   );
 }
 
-async function collectVirtualMessages(chain, url) {
+async function runVirtualCollection(chain, url) {
   const collected = new Map();
+  const skipped = new Set();
   const expectedTotal = getExpectedTotal(chain);
   const originalScrollTop = chain.scrollTop;
   const maxInitialScroll = Math.max(0, chain.scrollHeight - chain.clientHeight);
@@ -119,22 +121,31 @@ async function collectVirtualMessages(chain, url) {
       ? window.location.href || ""
       : "") === url;
 
-  function collectWindow() {
+  const hasIndex = (index) => collected.has(index) || skipped.has(index);
+  const coveredCount = () => collected.size + skipped.size;
+
+  function collectWindow(finalizeEmpty = false) {
     let hasUnfinished = false;
     for (const row of chain.querySelectorAll(VIRTUAL_ROW_SELECTOR)) {
       const index = Number.parseInt(row.getAttribute("data-index") || "", 10);
       if (!Number.isSafeInteger(index) || index < 0) continue;
-      if (collected.has(index)) continue;
+      if (hasIndex(index)) continue;
 
       const item = row.querySelector(MESSAGE_ITEM_SELECTOR);
       if (!item) {
-        hasUnfinished = true;
+        if (finalizeEmpty) {
+          skipped.add(index);
+        } else {
+          hasUnfinished = true;
+        }
         continue;
       }
 
       const message = extractMessage(item, chain.ownerDocument || document);
       if (message) {
         collected.set(index, message);
+      } else if (finalizeEmpty) {
+        skipped.add(index);
       } else {
         hasUnfinished = true;
       }
@@ -151,20 +162,23 @@ async function collectVirtualMessages(chain, url) {
       await new Promise((resolve) =>
         setTimeout(resolve, VIRTUAL_SETTLE_DELAY_MS),
       );
-      if (!isCurrent() || !collectWindow()) break;
+      if (!isCurrent() || !collectWindow(false)) return;
+    }
+    if (isCurrent()) {
+      collectWindow(true);
     }
   }
 
   function hasAllExpectedRows() {
     if (expectedTotal !== null) {
       return (
-        collected.size >= expectedTotal &&
-        collected.has(0) &&
-        collected.has(expectedTotal - 1)
+        coveredCount() >= expectedTotal &&
+        hasIndex(0) &&
+        hasIndex(expectedTotal - 1)
       );
     }
     return (
-      collected.has(0) &&
+      hasIndex(0) &&
       !hasGapAtEdge(chain, "start") &&
       !hasGapAtEdge(chain, "end")
     );
@@ -186,27 +200,28 @@ async function collectVirtualMessages(chain, url) {
         setTimeout(resolve, VIRTUAL_SETTLE_DELAY_MS),
       );
       if (!isCurrent()) break;
-      if (collectWindow()) await waitForUnfinishedRows();
+      if (collectWindow(false)) await waitForUnfinishedRows();
       if (Math.abs(chain.scrollTop - before) < 1) break;
     }
   }
 
-  if (collectWindow() && canScroll) {
+  if (collectWindow(!canScroll) && canScroll) {
     await waitForUnfinishedRows();
   }
 
   try {
     if (canScroll && !hasAllExpectedRows()) {
-      await scan(-1, () => !collected.has(0));
+      await scan(-1, () => !hasIndex(0));
+      sawGapAfter = sawGapAfter || hasGapAtEdge(chain, "end");
       if (
         sawGapAfter ||
-        (expectedTotal !== null && collected.size < expectedTotal)
+        (expectedTotal !== null && coveredCount() < expectedTotal)
       ) {
         await scan(
           1,
           () =>
             hasGapAtEdge(chain, "end") ||
-            (expectedTotal !== null && collected.size < expectedTotal),
+            (expectedTotal !== null && coveredCount() < expectedTotal),
         );
         sawGapAfter = hasGapAtEdge(chain, "end");
       }
@@ -226,17 +241,35 @@ async function collectVirtualMessages(chain, url) {
 
   const ordered = [...collected.entries()].sort(([a], [b]) => a - b);
   const messages = ordered.map(([, msg]) => msg);
-  const hasIndexGap = ordered.some(([index], pos) => index !== pos);
+  const coveredIndices = [
+    ...new Set([...collected.keys(), ...skipped.values()]),
+  ].sort((a, b) => a - b);
+  const hasIndexGap = coveredIndices.some((index, pos) => index !== pos);
   const incomplete =
     expectedTotal !== null
-      ? ordered.length < expectedTotal || hasIndexGap
-      : ordered.length === 0 ||
-        !collected.has(0) ||
+      ? coveredIndices.length < expectedTotal || hasIndexGap
+      : coveredIndices.length === 0 ||
+        !hasIndex(0) ||
         hasIndexGap ||
         sawGapAfter ||
         (!canScroll && hasAnyGap(chain));
 
   return { messages, incomplete, expectedTotal };
+}
+
+function collectVirtualMessages(chain, url) {
+  const existing = inFlightVirtualCollections.get(chain);
+  if (existing && existing.url === url) {
+    return existing.promise;
+  }
+
+  const promise = runVirtualCollection(chain, url).finally(() => {
+    if (inFlightVirtualCollections.get(chain)?.promise === promise) {
+      inFlightVirtualCollections.delete(chain);
+    }
+  });
+  inFlightVirtualCollections.set(chain, { url, promise });
+  return promise;
 }
 
 export class LumoParser extends ChatParser {
