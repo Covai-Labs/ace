@@ -460,3 +460,26 @@ test("GoogleSearchAIParser uses active sidebar thread textContent when title att
 
   assert.equal(result.title, "Concise Sidebar Title");
 });
+
+test("GoogleSearchAIParser recovers initialQuery on the first turn even if its response is empty", async () => {
+  const html = [
+    "<html><head><title>Initial Prompt - Google Search</title></head><body>",
+    '<div data-scope-id="turn"><div data-container-id="main-col"></div></div>',
+    '<div data-scope-id="turn"><div data-container-id="main-col"><p>Follow-up answer.</p></div></div>',
+    "</body></html>",
+  ].join("");
+  const { document, window } = parseHTML(html);
+  globalThis.document = document;
+  globalThis.window = window;
+
+  const parser = new GoogleSearchAIParser();
+  const result = await parser.parse();
+
+  assert.deepEqual(
+    result.messages.map((m) => [m.role, m.content]),
+    [
+      ["User", "Initial Prompt"],
+      ["Model", "Follow-up answer."],
+    ],
+  );
+});

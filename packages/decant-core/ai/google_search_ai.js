@@ -256,11 +256,8 @@ function getConversationTitle() {
   const activeThread = document.querySelector(
     'button[data-thread-id][aria-current="true"], [data-thread-id][aria-current="true"]',
   );
-  const sidebarTitle = (
-    activeThread?.getAttribute?.("title") ||
-    activeThread?.textContent ||
-    ""
-  ).trim();
+  const titleAttr = (activeThread?.getAttribute?.("title") || "").trim();
+  const sidebarTitle = titleAttr || (activeThread?.textContent || "").trim();
   if (sidebarTitle) return sidebarTitle;
   return document.title || "Google Search AI Overview";
 }
@@ -315,6 +312,14 @@ export class GoogleSearchAIParser extends ChatParser {
           }
         });
 
+        // If the very first turn has no preceding or nested .sUKAcb query in
+        // the DOM, recover the initial prompt before checking response text so
+        // an empty first response cannot displace it onto a later turn.
+        if (!sawUserQuery && initialQuery) {
+          messages.push({ role: "User", content: initialQuery });
+          sawUserQuery = true;
+        }
+
         const resEl =
           el.querySelector?.('[data-container-id="main-col"]') ||
           el.querySelector?.(
@@ -324,12 +329,6 @@ export class GoogleSearchAIParser extends ChatParser {
 
         const text = extractResponseMarkdown(resEl, el);
         if (text) {
-          // If the very first turn has no preceding .sUKAcb query in the DOM,
-          // recover the initial prompt from URL / search box / title.
-          if (!sawUserQuery && initialQuery) {
-            messages.push({ role: "User", content: initialQuery });
-            sawUserQuery = true;
-          }
           messages.push({ role: "Model", content: text });
         }
       }
