@@ -843,3 +843,26 @@ test('HTML formatter does not import external Google Fonts (Issue #258)', async 
   assert.ok(!output.includes('fonts.googleapis.com'));
   assert.ok(!output.includes('fonts.gstatic.com'));
 });
+
+test('markdownToHtml decodes &#x20; and &#32; space entities outside code', async () => {
+  const { markdownToHtml } = await importFormatter();
+  const md = [
+    'What u say ? &#x20;',
+    '',
+    '&#x20;   Hi Mozilla Curation Team,',
+    '',
+    'Inline `&#x20;` and &#32;text.',
+    '',
+    '```html',
+    '<span>&#x20;</span>',
+    '```',
+  ].join('\n');
+
+  const html = markdownToHtml(md);
+  assert.ok(html.includes('Hi Mozilla Curation Team,'));
+  assert.ok(html.includes('<code>&amp;#x20;</code>'));
+  assert.ok(html.includes('&lt;span&gt;&amp;#x20;&lt;/span&gt;'));
+  assert.ok(!html.includes('What u say ? &amp;#x20;'));
+  assert.ok(!html.includes('&amp;#x20;   Hi'));
+  assert.ok(!html.includes('&amp;#32;text'));
+});

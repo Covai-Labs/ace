@@ -258,3 +258,104 @@ test("ChatGPT formatApiResult renders messages-array thoughts as <think>", () =>
   assert.ok(!assistantMsg.content.includes("<details>"));
   assert.ok(!assistantMsg.content.includes("/Deep Research App/start"));
 });
+
+test("ChatGPT API linearizers decode &#x20; space entities outside code", () => {
+  const sample = [
+    "What u say ? &#x20;",
+    "",
+    "&#x20;   Hi Mozilla Curation Team,",
+    "Keep `&#x20;` and &#32;here:",
+    "```html",
+    "<span>&#x20;</span>",
+    "```",
+  ].join("\n");
+
+  const arrayMessages = linearizeMessagesArray(
+    [
+      {
+        id: "u1",
+        author: { role: "user" },
+        create_time: 1790572780,
+        content: { content_type: "text", parts: [sample] },
+        metadata: {},
+      },
+    ],
+    false,
+  );
+  const arrayText = arrayMessages[0].segments[0].content;
+  assert.ok(arrayText.includes("    Hi Mozilla Curation Team,"));
+  assert.ok(arrayText.includes("Keep `&#x20;` and  here:"));
+  assert.ok(arrayText.includes("<span>&#x20;</span>"));
+  assert.ok(!arrayText.includes("What u say ? &#x20;"));
+
+  const mappingMessages = linearize(
+    {
+      u1: {
+        id: "u1",
+        parent: null,
+        children: [],
+        message: {
+          id: "u1",
+          author: { role: "user" },
+          create_time: 1790572780,
+          content: { content_type: "text", parts: [sample] },
+          metadata: {},
+        },
+      },
+    },
+    false,
+    "u1",
+  );
+  const mappingText = mappingMessages[0].segments[0].content;
+  assert.equal(mappingText, arrayText);
+});
+
+test("ChatGPT API linearizer preserves &#x20; inside 4-backtick, unterminated, double-backtick, and math", () => {
+  const sample = [
+    "Intro&#x20;text",
+    "````markdown",
+    "```html",
+    "<span>&#x20;</span>",
+    "```",
+    "````",
+    "Inline ``code &#x20; here`` and math $a&#x20;b$ done.",
+    "```html",
+    "<div>&#x20;unterminated</div>",
+  ].join("\n");
+
+  const [msg] = linearizeMessagesArray(
+    [
+      {
+        id: "u2",
+        author: { role: "user" },
+        create_time: 1790572781,
+        content: { content_type: "text", parts: [sample] },
+        metadata: {},
+      },
+    ],
+    false,
+  );
+  const text = msg.segments[0].content;
+  assert.ok(text.includes("Intro text"));
+  assert.ok(text.includes("<span>&#x20;</span>"));
+  assert.ok(text.includes("``code &#x20; here``"));
+  assert.ok(text.includes("$a&#x20;b$"));
+  assert.ok(text.includes("<div>&#x20;unterminated</div>"));
+});
+
+test("ChatGPT API linearizer handles escaped dollar signs without hanging", () => {
+  const sample = "Price is \\$10&#x20;each and \\$20&#32;total.";
+  const [msg] = linearizeMessagesArray(
+    [
+      {
+        id: "u3",
+        author: { role: "user" },
+        create_time: 1790572782,
+        content: { content_type: "text", parts: [sample] },
+        metadata: {},
+      },
+    ],
+    false,
+  );
+  assert.equal(msg.segments[0].content, "Price is \\$10 each and \\$20 total.");
+});

@@ -340,11 +340,115 @@ export function resolveGenuiComponents(
   return out;
 }
 
+const SPACE_ENTITY_RE = /&#(?:x0*20|0*32);/gi;
+
+function decodeLineOutsideInlineCode(line) {
+  if (!line.includes("&#")) return line;
+  let result = "";
+  let i = 0;
+  let inMath = false;
+
+  while (i < line.length) {
+    const ch = line[i];
+    if (ch === "`") {
+      let tickLen = 0;
+      while (i + tickLen < line.length && line[i + tickLen] === "`") {
+        tickLen += 1;
+      }
+      const closer = "`".repeat(tickLen);
+      const closeIdx = line.indexOf(closer, i + tickLen);
+      if (closeIdx === -1) {
+        result += line.slice(i);
+        break;
+      }
+      result += line.slice(i, closeIdx + tickLen);
+      i = closeIdx + tickLen;
+      continue;
+    }
+
+    if (ch === "$") {
+      if (line[i - 1] !== "\\") {
+        inMath = !inMath;
+      }
+      result += ch;
+      i += 1;
+      continue;
+    }
+
+    if (inMath) {
+      result += ch;
+      i += 1;
+      continue;
+    }
+
+    const nextSpecial = line.slice(i).search(/[`$]/);
+    if (nextSpecial === 0) {
+      result += ch;
+      i += 1;
+      continue;
+    }
+    const chunkEnd = nextSpecial === -1 ? line.length : i + nextSpecial;
+    result += line.slice(i, chunkEnd).replace(SPACE_ENTITY_RE, " ");
+    i = chunkEnd;
+  }
+
+  return result;
+}
+
+function decodeMarkdownSpaceEntities(text) {
+  if (!text?.includes("&#")) return text;
+  // Decode &#x20; / &#32; space entities emitted by ChatGPT's CommonMark serializer
+  // outside fenced code blocks (matching variable fence length and unterminated
+  // fences), inline code spans, and math segments.
+  const lines = text.split("\n");
+  let activeFenceChar = null;
+  let activeFenceLen = 0;
+  let inDisplayMath = false;
+
+  return lines
+    .map((line) => {
+      const fenceMatch = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (activeFenceChar) {
+        const closeMatch = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
+        if (
+          closeMatch &&
+          closeMatch[1][0] === activeFenceChar &&
+          closeMatch[1].length >= activeFenceLen
+        ) {
+          activeFenceChar = null;
+          activeFenceLen = 0;
+        }
+        return line;
+      }
+      if (fenceMatch) {
+        const marker = fenceMatch[1];
+        if (
+          marker[0] !== "`" ||
+          !line.slice(fenceMatch[0].length).includes("`")
+        ) {
+          activeFenceChar = marker[0];
+          activeFenceLen = marker.length;
+          return line;
+        }
+      }
+
+      if (/^ {0,3}\$\$\s*$/.test(line)) {
+        inDisplayMath = !inDisplayMath;
+        return line;
+      }
+      if (inDisplayMath) return line;
+
+      return decodeLineOutsideInlineCode(line);
+    })
+    .join("\n");
+}
+
 function cleanApiPartText(partText) {
-  return partText
-    .replace(/\u{E0000}[\u{E0000}-\u{E007F}]*/gu, "")
-    .replace(/citeturn\d+\w*/g, "")
-    .trim();
+  return decodeMarkdownSpaceEntities(
+    partText
+      .replace(/\u{E0000}[\u{E0000}-\u{E007F}]*/gu, "")
+      .replace(/citeturn\d+\w*/g, ""),
+  ).trim();
 }
 
 // Linearize the newer backend-api conversation shape, which returns a
@@ -686,10 +790,7 @@ export function linearize(mapping, includeImages, currentNodeId) {
                 includeImages,
               )
             : partText;
-          const text = resolvedPart
-            .replace(/\u{E0000}[\u{E0000}-\u{E007F}]*/gu, "")
-            .replace(/citeturn\d+\w*/g, "")
-            .trim();
+          const text = cleanApiPartText(resolvedPart);
           if (text) {
             if (isThoughtPart) {
               segments.push({ type: "thought", content: text });
@@ -719,11 +820,13 @@ export function linearize(mapping, includeImages, currentNodeId) {
         parts.length === 0 &&
         msg.content?.content_type !== "code"
       ) {
-        const resolvedStandalone = resolveGenuiComponents(
-          msg.content.text,
-          msg?.metadata?.genui_components,
-          includeImages,
-        ).trim();
+        const resolvedStandalone = cleanApiPartText(
+          resolveGenuiComponents(
+            msg.content.text,
+            msg?.metadata?.genui_components,
+            includeImages,
+          ),
+        );
         if (resolvedStandalone) {
           segments.push({ type: "text", content: resolvedStandalone });
         }

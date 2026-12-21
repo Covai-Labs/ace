@@ -15,6 +15,7 @@ import {
   registerShortcutHandler,
   createShortcutSheet,
 } from '../../content/utils/ui-shortcuts.js';
+import { pickNextPopupTip } from '../../content/utils/tips.js';
 
 const logger = createLogger('Popup');
 
@@ -1245,6 +1246,58 @@ document.addEventListener('DOMContentLoaded', async () => {
       })
       .catch(() => {});
   }
+
+  // Rotating tip footer (shown in both popup and embedded side panel)
+  const tipBannerEl = document.getElementById('popup-tip-banner');
+  const tipTextEl = document.getElementById('popup-tip-text');
+  const tipLinkEl = document.getElementById('popup-tip-link');
+  const tipNextBtn = document.getElementById('popup-tip-next-btn');
+
+  let tipAdvanceInFlight = false;
+
+  async function renderNextPopupTip() {
+    if (!tipBannerEl || !tipTextEl || tipAdvanceInFlight) return;
+    tipAdvanceInFlight = true;
+    if (tipNextBtn) tipNextBtn.disabled = true;
+    try {
+      const storage =
+        typeof chrome !== 'undefined' && chrome.storage?.local ? chrome.storage.local : null;
+      const { tip } = await pickNextPopupTip(storage);
+      if (!tip) return;
+      tipTextEl.textContent = tip.text;
+      if (tipLinkEl) {
+        if (tip.linkUrl && tip.linkLabel) {
+          tipLinkEl.textContent = tip.linkLabel;
+          tipLinkEl.href = tip.linkUrl;
+          tipLinkEl.classList.remove('hidden');
+        } else {
+          tipLinkEl.classList.add('hidden');
+        }
+      }
+      tipBannerEl.classList.remove('hidden');
+    } finally {
+      tipAdvanceInFlight = false;
+      if (tipNextBtn) tipNextBtn.disabled = false;
+    }
+  }
+
+  if (tipLinkEl) {
+    tipLinkEl.addEventListener('click', (e) => {
+      const url = tipLinkEl.href;
+      if (url && typeof chrome !== 'undefined' && chrome.tabs?.create) {
+        e.preventDefault();
+        void openTabAndClose(url);
+      }
+    });
+  }
+
+  if (tipNextBtn) {
+    tipNextBtn.addEventListener('click', () => {
+      void renderNextPopupTip();
+    });
+  }
+
+  void renderNextPopupTip();
 
   // Shortcut Cheat Sheet & Local Single-Key Dispatcher
   const shortcutSheet = createShortcutSheet({

@@ -1788,6 +1788,12 @@ export function markdownToHtml(mdText) {
     return id;
   });
 
+  // 5b. Decode Markdown space character references (&#x20;, &#32;) in prose
+  // while code blocks, inline code, and math blocks are protected.
+  if (mdText.includes('&#')) {
+    mdText = mdText.replace(/&#(?:x0*20|0*32);/gi, ' ');
+  }
+
   // 6. Restore code blocks
   mdText = restoreCodePlaceholders(mdText);
 

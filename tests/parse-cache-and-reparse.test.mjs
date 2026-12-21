@@ -43,6 +43,8 @@ test('content script implements 90s parse cache, DOM mutation observer, and toas
   assert.match(entryContentJs, /showExporterToast/);
   assert.match(entryContentJs, /request\.action === ['"]CLEAR_CACHE['"]/);
   assert.match(entryContentJs, /request\.action === ['"]SHOW_TOAST['"]/);
+  assert.match(entryContentJs, /shouldSuppressCacheDirty/);
+  assert.match(entryContentJs, /runWithScanGuard/);
 });
 
 test('parse cache logic behaves correctly with TTL, dirty flag, and force bypass', () => {

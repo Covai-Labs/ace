@@ -267,7 +267,24 @@ export default defineContentScript({
     }
 
     const PARSE_CACHE_TTL_MS = 90 * 1000;
+    const SCAN_DIRTY_SUPPRESS_GRACE_MS = 250;
     let parseCache = null;
+    let activeScanDepth = 0;
+    let scanSuppressUntil = 0;
+
+    function shouldSuppressCacheDirty() {
+      return activeScanDepth > 0 || Date.now() < scanSuppressUntil;
+    }
+
+    async function runWithScanGuard(fn) {
+      activeScanDepth += 1;
+      try {
+        return await fn();
+      } finally {
+        activeScanDepth = Math.max(0, activeScanDepth - 1);
+        scanSuppressUntil = Date.now() + SCAN_DIRTY_SUPPRESS_GRACE_MS;
+      }
+    }
     // eslint-disable-next-line no-unused-vars
     let isPopupOpen = false;
     let domObserver = null;
@@ -343,7 +360,7 @@ export default defineContentScript({
         }
 
         if (hasRelevantMutation) {
-          if (parseCache) {
+          if (parseCache && !shouldSuppressCacheDirty()) {
             parseCache.dirty = true;
           }
           clearTimeout(mutationDebounceTimer);
@@ -417,7 +434,9 @@ export default defineContentScript({
                 }
 
                 const conversation = enrichConversation(
-                  await activeParser.parse({ full: false, parserMode, articleEngine }),
+                  await runWithScanGuard(() =>
+                    activeParser.parse({ full: false, parserMode, articleEngine }),
+                  ),
                 );
                 const count = conversation?.messages?.length || 0;
                 if (!currentFrameIsTop && count === 0) {
@@ -511,7 +530,9 @@ export default defineContentScript({
                   'Executing activeParser.parse({ full: false, parserMode, articleEngine })...',
                 );
                 const conversation = enrichConversation(
-                  await activeParser.parse({ full: false, parserMode, articleEngine }),
+                  await runWithScanGuard(() =>
+                    activeParser.parse({ full: false, parserMode, articleEngine }),
+                  ),
                 );
                 const count = conversation?.messages?.length || 0;
                 logger.debug(
@@ -591,12 +612,14 @@ export default defineContentScript({
           void (async () => {
             try {
               const conversation = enrichConversation(
-                await activeParser.parse({
-                  full: true,
-                  parserMode: request.parserMode || 'auto',
-                  articleEngine: request.articleEngine || 'auto',
-                  includeImages: request.includeImages !== false,
-                }),
+                await runWithScanGuard(() =>
+                  activeParser.parse({
+                    full: true,
+                    parserMode: request.parserMode || 'auto',
+                    articleEngine: request.articleEngine || 'auto',
+                    includeImages: request.includeImages !== false,
+                  }),
+                ),
               );
               if (
                 !currentFrameIsTop &&
@@ -744,12 +767,14 @@ export default defineContentScript({
           void (async () => {
             try {
               const conversation = enrichConversation(
-                await activeParser.parse({
-                  full: true,
-                  parserMode: request.parserMode || 'auto',
-                  articleEngine: request.articleEngine || 'auto',
-                  includeImages: request.includeImages !== false,
-                }),
+                await runWithScanGuard(() =>
+                  activeParser.parse({
+                    full: true,
+                    parserMode: request.parserMode || 'auto',
+                    articleEngine: request.articleEngine || 'auto',
+                    includeImages: request.includeImages !== false,
+                  }),
+                ),
               );
               if (
                 !currentFrameIsTop &&
@@ -861,12 +886,14 @@ export default defineContentScript({
           void (async () => {
             try {
               const conversation = enrichConversation(
-                await activeParser.parse({
-                  full: true,
-                  parserMode: request.parserMode || 'auto',
-                  articleEngine: request.articleEngine || 'auto',
-                  includeImages: request.includeImages !== false,
-                }),
+                await runWithScanGuard(() =>
+                  activeParser.parse({
+                    full: true,
+                    parserMode: request.parserMode || 'auto',
+                    articleEngine: request.articleEngine || 'auto',
+                    includeImages: request.includeImages !== false,
+                  }),
+                ),
               );
               if (
                 !currentFrameIsTop &&
