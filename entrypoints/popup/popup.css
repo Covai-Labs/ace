@@ -633,6 +633,77 @@ select:focus {
   color: var(--text-primary);
 }
 
+/* Rotating Tip Footer */
+.popup-tip-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.popup-tip-badge {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 1px 6px;
+  border-radius: 9999px;
+  background: var(--secondary-bg);
+  color: var(--accent-color);
+  border: 1px solid var(--border-color);
+  margin-top: 1px;
+}
+
+.popup-tip-body {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.popup-tip-link {
+  color: var(--accent-color);
+  font-weight: 600;
+  text-decoration: none;
+  margin-left: 4px;
+  white-space: nowrap;
+}
+
+.popup-tip-link:hover {
+  text-decoration: underline;
+}
+
+.popup-tip-next-btn {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.popup-tip-next-btn:hover {
+  background: var(--secondary-bg);
+  color: var(--text-primary);
+}
+
 @media (max-width: 439px), (pointer: coarse) {
   body {
     width: 100%;

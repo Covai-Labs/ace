@@ -340,11 +340,22 @@ export function resolveGenuiComponents(
   return out;
 }
 
+function decodeMarkdownSpaceEntities(text) {
+  if (!text || !text.includes("&#")) return text;
+  // Decode &#x20; / &#32; space entities emitted by ChatGPT's CommonMark serializer
+  // outside fenced code blocks and inline code spans.
+  return text.replace(
+    /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)|&#(?:x0*20|0*32);/gi,
+    (match, code) => (code ? code : " "),
+  );
+}
+
 function cleanApiPartText(partText) {
-  return partText
-    .replace(/\u{E0000}[\u{E0000}-\u{E007F}]*/gu, "")
-    .replace(/citeturn\d+\w*/g, "")
-    .trim();
+  return decodeMarkdownSpaceEntities(
+    partText
+      .replace(/\u{E0000}[\u{E0000}-\u{E007F}]*/gu, "")
+      .replace(/citeturn\d+\w*/g, ""),
+  ).trim();
 }
 
 // Linearize the newer backend-api conversation shape, which returns a
@@ -686,10 +697,7 @@ export function linearize(mapping, includeImages, currentNodeId) {
                 includeImages,
               )
             : partText;
-          const text = resolvedPart
-            .replace(/\u{E0000}[\u{E0000}-\u{E007F}]*/gu, "")
-            .replace(/citeturn\d+\w*/g, "")
-            .trim();
+          const text = cleanApiPartText(resolvedPart);
           if (text) {
             if (isThoughtPart) {
               segments.push({ type: "thought", content: text });
@@ -719,11 +727,13 @@ export function linearize(mapping, includeImages, currentNodeId) {
         parts.length === 0 &&
         msg.content?.content_type !== "code"
       ) {
-        const resolvedStandalone = resolveGenuiComponents(
-          msg.content.text,
-          msg?.metadata?.genui_components,
-          includeImages,
-        ).trim();
+        const resolvedStandalone = cleanApiPartText(
+          resolveGenuiComponents(
+            msg.content.text,
+            msg?.metadata?.genui_components,
+            includeImages,
+          ),
+        );
         if (resolvedStandalone) {
           segments.push({ type: "text", content: resolvedStandalone });
         }

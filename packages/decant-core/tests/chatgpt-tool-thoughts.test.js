@@ -258,3 +258,54 @@ test("ChatGPT formatApiResult renders messages-array thoughts as <think>", () =>
   assert.ok(!assistantMsg.content.includes("<details>"));
   assert.ok(!assistantMsg.content.includes("/Deep Research App/start"));
 });
+
+test("ChatGPT API linearizers decode &#x20; space entities outside code", () => {
+  const sample = [
+    "What u say ? &#x20;",
+    "",
+    "&#x20;   Hi Mozilla Curation Team,",
+    "Keep `&#x20;` and &#32;here:",
+    "```html",
+    "<span>&#x20;</span>",
+    "```",
+  ].join("\n");
+
+  const arrayMessages = linearizeMessagesArray(
+    [
+      {
+        id: "u1",
+        author: { role: "user" },
+        create_time: 1790572780,
+        content: { content_type: "text", parts: [sample] },
+        metadata: {},
+      },
+    ],
+    false,
+  );
+  const arrayText = arrayMessages[0].segments[0].content;
+  assert.ok(arrayText.includes("    Hi Mozilla Curation Team,"));
+  assert.ok(arrayText.includes("Keep `&#x20;` and  here:"));
+  assert.ok(arrayText.includes("<span>&#x20;</span>"));
+  assert.ok(!arrayText.includes("What u say ? &#x20;"));
+
+  const mappingMessages = linearize(
+    {
+      u1: {
+        id: "u1",
+        parent: null,
+        children: [],
+        message: {
+          id: "u1",
+          author: { role: "user" },
+          create_time: 1790572780,
+          content: { content_type: "text", parts: [sample] },
+          metadata: {},
+        },
+      },
+    },
+    false,
+    "u1",
+  );
+  const mappingText = mappingMessages[0].segments[0].content;
+  assert.equal(mappingText, arrayText);
+});
