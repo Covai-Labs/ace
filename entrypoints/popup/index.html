@@ -478,24 +478,28 @@
         <span class="popup-tip-badge">Tip</span>
         <p class="popup-tip-body">
           <span id="popup-tip-text"></span>
-          <a
-            id="popup-tip-link"
-            class="popup-tip-link hidden"
-            href="https://github.com/Covai-Labs/ace"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Learn more</a
-          >
+          <span id="popup-tip-links" class="popup-tip-links hidden"></span>
         </p>
-        <button
-          id="popup-tip-next-btn"
-          class="popup-tip-next-btn"
-          type="button"
-          title="Next tip"
-          aria-label="Next tip"
-        >
-          ›
-        </button>
+        <div class="popup-tip-actions">
+          <button
+            id="popup-tip-next-btn"
+            class="popup-tip-next-btn"
+            type="button"
+            title="Next tip"
+            aria-label="Next tip"
+          >
+            ›
+          </button>
+          <button
+            id="popup-tip-close-btn"
+            class="popup-tip-close-btn"
+            type="button"
+            title="Hide tips (re-enable in Settings)"
+            aria-label="Hide tips"
+          >
+            ×
+          </button>
+        </div>
       </aside>
     </div>
     <script type="module" src="popup.js"></script>
