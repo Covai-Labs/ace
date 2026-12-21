@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.31.0](https://github.com/Covai-Labs/ace/compare/v1.30.1...v1.31.0) (2026-12-21)
+
+
+### Features
+
+* **lumo,formatters:** use native JSON export and render metadata.Warning ([#285](https://github.com/Covai-Labs/ace/issues/285)) ([9573edd](https://github.com/Covai-Labs/ace/commit/9573edd57a4632676bf6f4a361401768232d5d18))
+* **popup:** add rotating tips, guard parseCache during scan, decode space entities ([#286](https://github.com/Covai-Labs/ace/issues/286)) ([9b1faf4](https://github.com/Covai-Labs/ace/commit/9b1faf461aa40cbbf5d044407664b65dad1d638d))
+* **popup:** add tip dismiss button, settings toggle, and store links ([#287](https://github.com/Covai-Labs/ace/issues/287)) ([1670962](https://github.com/Covai-Labs/ace/commit/1670962044be4c642f5d57c0e91b70dc918386dc))
+
+
+### Bug Fixes
+
+* **google-search-ai:** preserve turn order and use sidebar title ([#288](https://github.com/Covai-Labs/ace/issues/288)) ([c4d8cb9](https://github.com/Covai-Labs/ace/commit/c4d8cb96b42a575916efcc5f2b3edaf1f645301c))
+* **lumo:** collect full virtualized message history and warn when incomplete ([#281](https://github.com/Covai-Labs/ace/issues/281)) ([e5c3d9e](https://github.com/Covai-Labs/ace/commit/e5c3d9e4971397e3460c0ea131c932d5fb058ce9))
+
 ## [1.30.1](https://github.com/Covai-Labs/ace/compare/v1.30.0...v1.30.1) (2026-12-14)
 
 
