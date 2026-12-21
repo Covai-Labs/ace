@@ -105,7 +105,8 @@ function isVirtualChain(chain) {
 
 async function runVirtualCollection(chain, url) {
   const collected = new Map();
-  const skipped = new Set();
+  const emptyConfirmed = new Set();
+  const unresolved = new Set();
   const expectedTotal = getExpectedTotal(chain);
   const originalScrollTop = chain.scrollTop;
   const maxInitialScroll = Math.max(0, chain.scrollHeight - chain.clientHeight);
@@ -121,10 +122,10 @@ async function runVirtualCollection(chain, url) {
       ? window.location.href || ""
       : "") === url;
 
-  const hasIndex = (index) => collected.has(index) || skipped.has(index);
-  const coveredCount = () => collected.size + skipped.size;
+  const hasIndex = (index) => collected.has(index) || emptyConfirmed.has(index);
+  const coveredCount = () => collected.size + emptyConfirmed.size;
 
-  function collectWindow(finalizeEmpty = false) {
+  function collectWindow(allowFinalizeEmpty = false) {
     let hasUnfinished = false;
     for (const row of chain.querySelectorAll(VIRTUAL_ROW_SELECTOR)) {
       const index = Number.parseInt(row.getAttribute("data-index") || "", 10);
@@ -133,20 +134,28 @@ async function runVirtualCollection(chain, url) {
 
       const item = row.querySelector(MESSAGE_ITEM_SELECTOR);
       if (!item) {
-        if (finalizeEmpty) {
-          skipped.add(index);
-        } else {
-          hasUnfinished = true;
-        }
+        unresolved.add(index);
+        hasUnfinished = true;
         continue;
       }
 
       const message = extractMessage(item, chain.ownerDocument || document);
       if (message) {
         collected.set(index, message);
-      } else if (finalizeEmpty) {
-        skipped.add(index);
+        unresolved.delete(index);
+      } else if (allowFinalizeEmpty) {
+        const roleAttr = item.getAttribute("data-message-role");
+        const isKnownRole = roleAttr === "user" || roleAttr === "assistant";
+        if (isKnownRole) {
+          // Keep slow-hydrating known-role items flagged as unresolved rather
+          // than silently omitting a message that may finish rendering later.
+          unresolved.add(index);
+        } else {
+          emptyConfirmed.add(index);
+          unresolved.delete(index);
+        }
       } else {
+        unresolved.add(index);
         hasUnfinished = true;
       }
     }
@@ -170,6 +179,7 @@ async function runVirtualCollection(chain, url) {
   }
 
   function hasAllExpectedRows() {
+    if (unresolved.size > 0) return false;
     if (expectedTotal !== null) {
       return (
         coveredCount() >= expectedTotal &&
@@ -205,7 +215,7 @@ async function runVirtualCollection(chain, url) {
     }
   }
 
-  if (collectWindow(!canScroll) && canScroll) {
+  if (collectWindow(false) && canScroll) {
     await waitForUnfinishedRows();
   }
 
@@ -242,25 +252,33 @@ async function runVirtualCollection(chain, url) {
   const ordered = [...collected.entries()].sort(([a], [b]) => a - b);
   const messages = ordered.map(([, msg]) => msg);
   const coveredIndices = [
-    ...new Set([...collected.keys(), ...skipped.values()]),
+    ...new Set([...collected.keys(), ...emptyConfirmed.values()]),
   ].sort((a, b) => a - b);
   const hasIndexGap = coveredIndices.some((index, pos) => index !== pos);
   const incomplete =
-    expectedTotal !== null
+    unresolved.size > 0 ||
+    (expectedTotal !== null
       ? coveredIndices.length < expectedTotal || hasIndexGap
       : coveredIndices.length === 0 ||
         !hasIndex(0) ||
         hasIndexGap ||
         sawGapAfter ||
-        (!canScroll && hasAnyGap(chain));
+        (!canScroll && hasAnyGap(chain)));
 
   return { messages, incomplete, expectedTotal };
+}
+
+function cloneCollectionResult(result) {
+  return {
+    ...result,
+    messages: result.messages.map((msg) => ({ ...msg })),
+  };
 }
 
 function collectVirtualMessages(chain, url) {
   const existing = inFlightVirtualCollections.get(chain);
   if (existing && existing.url === url) {
-    return existing.promise;
+    return existing.promise.then(cloneCollectionResult);
   }
 
   const promise = runVirtualCollection(chain, url).finally(() => {
@@ -269,7 +287,7 @@ function collectVirtualMessages(chain, url) {
     }
   });
   inFlightVirtualCollections.set(chain, { url, promise });
-  return promise;
+  return promise.then(cloneCollectionResult);
 }
 
 export class LumoParser extends ChatParser {

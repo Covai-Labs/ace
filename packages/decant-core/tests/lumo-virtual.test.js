@@ -55,18 +55,6 @@ function createGapElement(document) {
   return gap;
 }
 
-function buildRowHtml(index, role, text) {
-  const body =
-    role === "user"
-      ? `<div class="user-msg-container"><div class="lumo-markdown"><p>${text}</p></div></div>`
-      : `<div class="assistant-msg-container"><div class="progressive-markdown-content"><p>${text}</p></div></div>`;
-  return `<div class="lumo-message-chain__virtual-row" data-index="${index}" data-measured-at-width="720"><div class="lumo-chat-item flex" data-message-role="${role}">${body}</div></div>`;
-}
-
-function buildGapHtml() {
-  return `<div class="lumo-message-chain__gap" aria-hidden="true" style="block-size: 120px;"><div class="lumo-chat-item conversation-message-skeleton conversation-message-skeleton--reserved"></div></div>`;
-}
-
 function mountVirtualChain(
   document,
   turns,
@@ -200,7 +188,7 @@ test("LumoParser scans both directions when starting in the middle of a virtuali
   assert.equal(getScrollTop(), middleTop);
 });
 
-test("LumoParser shares an in-flight virtual scan across concurrent parse calls", async () => {
+test("LumoParser shares an in-flight virtual scan across concurrent parse calls without sharing mutable message objects", async () => {
   const turns = Array.from({ length: 8 }, (_, i) => ({
     role: i % 2 === 0 ? "user" : "assistant",
     text: `Concurrent turn ${i}`,
@@ -226,13 +214,17 @@ test("LumoParser shares an in-flight virtual scan across concurrent parse calls"
 
   assert.equal(first.messages.length, turns.length);
   assert.equal(second.messages.length, turns.length);
+  assert.notEqual(first.messages, second.messages);
+  assert.notEqual(first.messages[0], second.messages[0]);
+  first.messages[0].content = "mutated";
+  assert.equal(second.messages[0].content, "Concurrent turn 0");
   assert.equal(getScrollTop(), startTop);
 });
 
-test("LumoParser skips empty extracted rows without false incomplete warnings", async () => {
+test("LumoParser skips unknown-role rows but warns on unresolved empty known-role rows", async () => {
   const turns = [
     { role: "user", text: "Hello" },
-    { role: "assistant", text: "   " },
+    { role: "system", text: "   " },
     { role: "assistant", text: "Actual reply" },
   ];
 
@@ -259,21 +251,39 @@ test("LumoParser skips empty extracted rows without false incomplete warnings", 
     result.messages.map((m) => m.content),
     ["Hello", "Actual reply"],
   );
+
+  // Now test an empty assistant row — must warn rather than silently drop
+  const slowTurns = [
+    { role: "user", text: "Hello" },
+    { role: "assistant", text: "   " },
+    { role: "assistant", text: "Actual reply" },
+  ];
+  mountVirtualChain(document, slowTurns, 0, 3, {
+    rowHeight: 200,
+    clientHeight: 400,
+    initialScrollTop: 0,
+  });
+  const slowResult = await parser.parse();
+  assert.equal(slowResult.messages.length, 2);
+  assert.match(slowResult.metadata.Warning, /only rendered 2 of 3 turns/i);
 });
 
 test("LumoParser warns when virtualized rows cannot be scrolled into view", async () => {
   const html = `<!doctype html><html><head><title>Partial Chat - Lumo</title></head><body>
     <div class="conversation-header-title-view"><button>Partial Chat</button></div>
     <div class="lumo-message-chain lumo-message-chain--virtual" data-rendering-mode="virtual" data-rendering-total="64" data-rendering-mounted="2">
-      <div class="lumo-message-chain__virtual-list">
-        ${buildGapHtml()}
-        ${buildRowHtml(62, "user", "Last question")}
-        ${buildRowHtml(63, "assistant", "Last answer")}
-      </div>
+      <div class="lumo-message-chain__virtual-list"></div>
     </div>
   </body></html>`;
 
-  installDom(html);
+  const { document } = installDom(html);
+  const list = document.querySelector(".lumo-message-chain__virtual-list");
+  list.replaceChildren(
+    createGapElement(document),
+    createRowElement(document, 62, "user", "Last question"),
+    createRowElement(document, 63, "assistant", "Last answer"),
+  );
+
   const parser = new LumoParser();
   const result = await parser.parse();
 
@@ -286,15 +296,18 @@ test("LumoParser warns when virtualized rows cannot be scrolled into view", asyn
 test("LumoParser works without data-rendering-total and warns if gaps remain", async () => {
   const html = `<!doctype html><html><head><title>No Total - Lumo</title></head><body>
     <div class="lumo-message-chain lumo-message-chain--virtual" data-rendering-mode="virtual">
-      <div class="lumo-message-chain__virtual-list">
-        ${buildGapHtml()}
-        ${buildRowHtml(5, "user", "Prompt 5")}
-        ${buildRowHtml(6, "assistant", "Reply 6")}
-      </div>
+      <div class="lumo-message-chain__virtual-list"></div>
     </div>
   </body></html>`;
 
-  installDom(html);
+  const { document } = installDom(html);
+  const list = document.querySelector(".lumo-message-chain__virtual-list");
+  list.replaceChildren(
+    createGapElement(document),
+    createRowElement(document, 5, "user", "Prompt 5"),
+    createRowElement(document, 6, "assistant", "Reply 6"),
+  );
+
   const parser = new LumoParser();
   const result = await parser.parse();
 
