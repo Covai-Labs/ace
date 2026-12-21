@@ -904,5 +904,9 @@
   "dismissNotice": {
     "message": "Chiudi",
     "description": "Accessible label for dismissing the mobile notice"
+  },
+  "parserModeHybrid": {
+    "message": "Hybrid (Combine structured export/API with DOM media when available)",
+    "description": "Hybrid parser mode option"
   }
 }

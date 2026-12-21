@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseLumoExportJson } from "../ai/lumo.js";
+import { parseLumoExportJson, mergeLumoHybridMedia } from "../ai/lumo.js";
 
 test("parseLumoExportJson walks current_node parent chain and ignores unlinked branches", () => {
   const payload = {
@@ -115,4 +115,74 @@ test("parseLumoExportJson handles cycles and invalid payloads safely", () => {
     { role: "User", content: "Prompt B" },
     { role: "Lumo", content: "Reply A" },
   ]);
+});
+
+test("mergeLumoHybridMedia merges DOM images into attachment placeholders and empty user turns", () => {
+  const jsonResult = {
+    title: "With Images",
+    url: "https://lumo.proton.me/u/2/c/abc",
+    metadata: { Source: "Lumo", Method: "Export", Model: "lumo-lite (fast)" },
+    messages: [
+      { role: "User", content: "u know this place ?" },
+      { role: "Lumo", content: "I cannot see it." },
+      { role: "User", content: "" },
+      {
+        role: "Lumo",
+        content: "Here it is:\n\n![Generated image](attachment:7bf2ea35-1234)",
+      },
+    ],
+  };
+
+  const domMessages = [
+    {
+      role: "User",
+      content:
+        "![upload.png](blob:https://lumo.proton.me/111)\n\nu know this place ?",
+    },
+    { role: "Lumo", content: "I cannot see it." },
+    {
+      role: "User",
+      content: "![second.png](blob:https://lumo.proton.me/222)",
+    },
+    {
+      role: "Lumo",
+      content:
+        "Here it is:\n\n![Generated image](blob:https://lumo.proton.me/333)",
+    },
+  ];
+
+  const merged = mergeLumoHybridMedia(jsonResult, domMessages);
+  assert.equal(merged.metadata.Method, "Hybrid");
+  assert.equal(merged.metadata.Warning, undefined);
+  assert.match(
+    merged.messages[0].content,
+    /blob:https:\/\/lumo\.proton\.me\/111/,
+  );
+  assert.match(
+    merged.messages[2].content,
+    /blob:https:\/\/lumo\.proton\.me\/222/,
+  );
+  assert.equal(
+    merged.messages[3].content,
+    "Here it is:\n\n![Generated image](blob:https://lumo.proton.me/333)",
+  );
+});
+
+test("mergeLumoHybridMedia warns when attachment placeholder cannot be resolved from DOM", () => {
+  const jsonResult = {
+    title: "Partial Media",
+    url: "https://lumo.proton.me/u/2/c/abc",
+    metadata: { Source: "Lumo", Method: "Export" },
+    messages: [
+      {
+        role: "Lumo",
+        content: "![Generated image](attachment:7bf2ea35-missing)",
+      },
+    ],
+  };
+
+  const merged = mergeLumoHybridMedia(jsonResult, []);
+  assert.equal(merged.metadata.Method, "Export");
+  assert.match(merged.metadata.Warning, /images or attachments/i);
+  assert.match(merged.messages[0].content, /attachment:7bf2ea35-missing/);
 });

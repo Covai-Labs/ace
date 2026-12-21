@@ -296,6 +296,7 @@ const MENU_WAIT_TIMEOUT_MS = 500;
 const MENU_POLL_INTERVAL_MS = 50;
 let lumoExportHelperInjected = false;
 let activeNativeExportPromise = null;
+let activeNativeExportUrl = null;
 
 function extractConversationId(url) {
   if (!url || typeof url !== "string") return null;
@@ -307,6 +308,102 @@ function extractConversationId(url) {
   } catch {
     return null;
   }
+}
+
+const ATTACHMENT_IMAGE_RE = /!\[[^\]]*\]\(attachment:[^)]+\)/gi;
+const REAL_IMAGE_RE = /!\[[^\]]*\]\((?!attachment:)[^)]+\)/gi;
+
+function extractRealMarkdownImages(content) {
+  if (!content || typeof content !== "string") return [];
+  return content.match(REAL_IMAGE_RE) || [];
+}
+
+function hasAttachmentPlaceholder(content) {
+  if (!content || typeof content !== "string") return false;
+  return /!\[[^\]]*\]\(attachment:[^)]+\)/i.test(content);
+}
+
+function hasMissingLumoMedia(messages) {
+  return messages.some(
+    (msg) =>
+      hasAttachmentPlaceholder(msg.content) ||
+      (msg.role === "User" && !msg.content.trim()),
+  );
+}
+
+export function mergeLumoHybridMedia(jsonResult, domMessagesByIndex) {
+  if (!jsonResult || !Array.isArray(jsonResult.messages)) return jsonResult;
+
+  const getDomMessage = (index) => {
+    if (domMessagesByIndex instanceof Map) {
+      return domMessagesByIndex.get(index) || null;
+    }
+    if (Array.isArray(domMessagesByIndex)) {
+      return domMessagesByIndex[index] || null;
+    }
+    return null;
+  };
+
+  let mergedCount = 0;
+  let unresolvedMediaCount = 0;
+
+  const messages = jsonResult.messages.map((jsonMsg, index) => {
+    const domMsg = getDomMessage(index);
+    const matchesRole = domMsg && domMsg.role === jsonMsg.role;
+    const domImages = matchesRole
+      ? extractRealMarkdownImages(domMsg.content)
+      : [];
+    let content = jsonMsg.content || "";
+    let replaced = false;
+
+    if (hasAttachmentPlaceholder(content)) {
+      let imageCursor = 0;
+      content = content.replace(ATTACHMENT_IMAGE_RE, (placeholder) => {
+        if (imageCursor < domImages.length) {
+          replaced = true;
+          mergedCount++;
+          return domImages[imageCursor++];
+        }
+        unresolvedMediaCount++;
+        return placeholder;
+      });
+    } else if (jsonMsg.role === "User" && !content.trim()) {
+      if (matchesRole && domMsg.content && domMsg.content.trim()) {
+        content = domMsg.content.trim();
+        replaced = true;
+        mergedCount++;
+      } else {
+        unresolvedMediaCount++;
+      }
+    } else if (domImages.length > 0) {
+      const existingImages = extractRealMarkdownImages(content);
+      if (domImages.length > existingImages.length) {
+        const extraImages = domImages.slice(existingImages.length);
+        content = content
+          ? `${content}\n\n${extraImages.join("\n\n")}`
+          : extraImages.join("\n\n");
+        replaced = true;
+        mergedCount += extraImages.length;
+      }
+    }
+
+    return replaced ? { ...jsonMsg, content } : { ...jsonMsg };
+  });
+
+  const metadata = { ...jsonResult.metadata };
+  if (mergedCount > 0) {
+    metadata.Method = "Hybrid";
+  }
+  if (unresolvedMediaCount > 0) {
+    metadata.Warning =
+      "Some images or attachments could not be captured from the page. This export may be incomplete.";
+  }
+
+  return {
+    ...jsonResult,
+    messages,
+    metadata,
+  };
 }
 
 export function parseLumoExportJson(data, currentUrl = "") {
@@ -349,7 +446,9 @@ export function parseLumoExportJson(data, currentUrl = "") {
         .join("\n")
         .trim();
     }
-    if (!text) continue;
+    // Preserve empty user turns so indices stay aligned with DOM data-index
+    // (image-only prompts export as parts: [""] in Lumo's JSON).
+    if (!text && roleRaw !== "user") continue;
 
     if (
       roleRaw === "assistant" &&
@@ -364,7 +463,7 @@ export function parseLumoExportJson(data, currentUrl = "") {
     });
   }
 
-  if (!messages.length) return null;
+  if (!messages.some((m) => m.content)) return null;
 
   const metadata = {
     Source: "Lumo",
@@ -423,8 +522,7 @@ function findRowMenuTrigger(row) {
   return (
     row.querySelector('button[aria-haspopup="menu"]') ||
     row.querySelector('button[aria-label*="more" i]') ||
-    row.querySelector('button[aria-label*="option" i]') ||
-    row.querySelector("button")
+    row.querySelector('button[aria-label*="option" i]')
   );
 }
 
@@ -461,12 +559,70 @@ function createCaptureToken() {
   ) {
     return crypto.randomUUID();
   }
-  return `lumo-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function findExportConfirmModal() {
+  for (const modal of document.querySelectorAll(
+    ".modal-two-dialog-container",
+  )) {
+    const jsonRadio = modal.querySelector(
+      'input[type="radio"][name="conversation-export-format"]',
+    );
+    if (jsonRadio) return modal;
+  }
+  return null;
+}
+
+function selectJsonFormatInModal(modal) {
+  const radios = Array.from(
+    modal.querySelectorAll(
+      'input[type="radio"][name="conversation-export-format"]',
+    ),
+  );
+  const jsonRadio =
+    radios.find((r) => {
+      const label = r.closest("label");
+      return /\bjson\b/i.test(label?.textContent || "");
+    }) || radios[0];
+
+  if (jsonRadio && !jsonRadio.checked) {
+    const label = jsonRadio.closest("label");
+    if (label) {
+      label.click();
+    } else {
+      jsonRadio.click();
+    }
+  }
+}
+
+function findModalExportButton(modal) {
+  const buttons = Array.from(
+    modal.querySelectorAll(".modal-two-footer button"),
+  );
+  return (
+    buttons.find((btn) => /^export$/i.test((btn.textContent || "").trim())) ||
+    modal.querySelector(".modal-two-footer button.button-solid-norm") ||
+    null
+  );
+}
+
+function closeExportModal(modal) {
+  if (!modal || !modal.isConnected) return;
+  const closeBtn = modal.querySelector('[data-testid="modal:close"]');
+  if (closeBtn) {
+    closeBtn.click();
+  }
 }
 
 async function runNativeExport(currentUrl) {
   const conversationId = extractConversationId(currentUrl);
-  if (!conversationId) return null;
+  if (!conversationId) {
+    console.debug("[LumoParser] Native export skipped: no conversation ID");
+    return null;
+  }
 
   const sidebarLink = Array.from(
     document.querySelectorAll('a[href*="/c/"]'),
@@ -474,16 +630,27 @@ async function runNativeExport(currentUrl) {
     (a.getAttribute("href") || "").includes(`/c/${conversationId}`),
   );
   const row = sidebarLink?.closest("li");
-  if (!row) return null;
+  if (!row) {
+    console.debug(
+      "[LumoParser] Native export skipped: sidebar row not found for",
+      conversationId,
+    );
+    return null;
+  }
 
   const helperReady = await injectLumoExportHelper();
-  if (!helperReady) return null;
+  if (!helperReady) {
+    console.debug("[LumoParser] Native export skipped: helper script failed");
+    return null;
+  }
 
   const origin = window.location.origin;
   const token = createCaptureToken();
   let menuOpened = false;
+  let exportModal = null;
 
   const cleanupRow = () => {
+    closeExportModal(exportModal);
     if (menuOpened) {
       document.dispatchEvent(
         new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
@@ -494,19 +661,59 @@ async function runNativeExport(currentUrl) {
   };
 
   try {
-    // Reveal the row's hover-only menu button
-    row.dispatchEvent(new MouseEvent("pointerenter", { bubbles: true }));
-    row.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
-    row.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    // Reveal the row's hover-only menu button (React listens to pointer/mouse/focus events)
+    for (const target of [row, sidebarLink]) {
+      if (typeof PointerEvent === "function") {
+        target.dispatchEvent(
+          new PointerEvent("pointerover", { bubbles: true }),
+        );
+        target.dispatchEvent(
+          new PointerEvent("pointerenter", { bubbles: false }),
+        );
+      }
+      target.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      target.dispatchEvent(new MouseEvent("mouseenter", { bubbles: false }));
+    }
+    sidebarLink.focus?.();
 
     const menuTrigger = await waitForElement(() => findRowMenuTrigger(row));
-    if (!menuTrigger) return null;
+    if (!menuTrigger) {
+      console.debug(
+        "[LumoParser] Native export skipped: menu trigger not found in row",
+        row.outerHTML.slice(0, 300),
+      );
+      return null;
+    }
 
     menuTrigger.click();
     menuOpened = true;
 
-    const exportBtn = await waitForElement(findExportMenuButton);
-    if (!exportBtn) return null;
+    const exportMenuBtn = await waitForElement(findExportMenuButton);
+    if (!exportMenuBtn) {
+      console.debug(
+        "[LumoParser] Native export skipped: Export menu button not found",
+      );
+      return null;
+    }
+
+    // Open Lumo's "Export conversation" modal, ensure JSON is selected, then confirm
+    exportMenuBtn.click();
+    exportModal = await waitForElement(findExportConfirmModal, 1500);
+    if (!exportModal) {
+      console.debug(
+        "[LumoParser] Native export skipped: Export confirmation modal not found",
+      );
+      return null;
+    }
+    selectJsonFormatInModal(exportModal);
+    const confirmBtn = findModalExportButton(exportModal);
+    if (!confirmBtn) {
+      console.debug(
+        "[LumoParser] Native export skipped: modal Export confirm button not found",
+      );
+      return null;
+    }
+    const actionBtn = confirmBtn;
 
     const capturePromise = new Promise((resolve) => {
       let settled = false;
@@ -526,14 +733,33 @@ async function runNativeExport(currentUrl) {
         if (!msg || typeof msg !== "object" || msg.token !== token) return;
 
         if (msg.type === "AckLumoExportCapture") {
-          exportBtn.click();
+          try {
+            actionBtn.click();
+          } catch (err) {
+            console.debug(
+              "[LumoParser] Native export confirm click failed:",
+              err,
+            );
+            window.postMessage(
+              { type: "CancelLumoExportCapture", token },
+              origin,
+            );
+            finish(null);
+          }
         } else if (msg.type === "RspLumoExportCapture") {
+          if (!msg.ok) {
+            console.debug(
+              "[LumoParser] Native export capture failed:",
+              msg.error,
+            );
+          }
           finish(msg.ok ? msg.jsonText : null);
         }
       };
 
       window.addEventListener("message", onMessage);
       timer = setTimeout(() => {
+        console.debug("[LumoParser] Native export timed out waiting for JSON");
         window.postMessage({ type: "CancelLumoExportCapture", token }, origin);
         finish(null);
       }, NATIVE_EXPORT_TIMEOUT_MS);
@@ -552,8 +778,15 @@ async function runNativeExport(currentUrl) {
     if (!jsonText) return null;
 
     const parsed = JSON.parse(jsonText);
-    return parseLumoExportJson(parsed, currentUrl);
-  } catch {
+    const result = parseLumoExportJson(parsed, currentUrl);
+    if (!result) {
+      console.debug(
+        "[LumoParser] Native export JSON parsed to empty/invalid result",
+      );
+    }
+    return result;
+  } catch (err) {
+    console.debug("[LumoParser] Native export error:", err);
     return null;
   } finally {
     cleanupRow();
@@ -561,7 +794,7 @@ async function runNativeExport(currentUrl) {
 }
 
 function tryNativeExport(currentUrl) {
-  if (activeNativeExportPromise) {
+  if (activeNativeExportPromise && activeNativeExportUrl === currentUrl) {
     return activeNativeExportPromise.then((res) =>
       res ? cloneCollectionResult(res) : null,
     );
@@ -570,9 +803,11 @@ function tryNativeExport(currentUrl) {
   const promise = runNativeExport(currentUrl).finally(() => {
     if (activeNativeExportPromise === promise) {
       activeNativeExportPromise = null;
+      activeNativeExportUrl = null;
     }
   });
   activeNativeExportPromise = promise;
+  activeNativeExportUrl = currentUrl;
   return promise.then((res) => (res ? cloneCollectionResult(res) : null));
 }
 
@@ -582,15 +817,39 @@ export class LumoParser extends ChatParser {
     return url.includes("lumo.proton.me");
   }
 
-  async parse() {
+  async parse(options = {}) {
+    const parserMode = options?.parserMode || "auto";
+    const isFullExport = options?.full !== false;
     const currentUrl =
       typeof window !== "undefined" && window.location
         ? window.location.href || ""
         : "";
 
-    const nativeResult = await tryNativeExport(currentUrl);
-    if (nativeResult) {
-      return nativeResult;
+    const collectDom = async () => {
+      const chain = document.querySelector(MESSAGE_CHAIN_SELECTOR);
+      if (isVirtualChain(chain)) {
+        return collectVirtualMessages(chain, currentUrl);
+      }
+      const domMessages = [];
+      const messageElements = document.querySelectorAll(MESSAGE_ITEM_SELECTOR);
+      for (const el of messageElements) {
+        const msg = extractMessage(el);
+        if (msg) domMessages.push(msg);
+      }
+      return { messages: domMessages, incomplete: false, expectedTotal: null };
+    };
+
+    if (isFullExport && parserMode !== "prefer_dom") {
+      const nativeResult = await tryNativeExport(currentUrl);
+      if (nativeResult) {
+        const needsMediaMerge =
+          parserMode === "hybrid" || hasMissingLumoMedia(nativeResult.messages);
+        if (!needsMediaMerge) {
+          return nativeResult;
+        }
+        const domResult = await collectDom();
+        return mergeLumoHybridMedia(nativeResult, domResult.messages);
+      }
     }
 
     // Extract Title
@@ -605,23 +864,8 @@ export class LumoParser extends ChatParser {
     }
     title = title || "Lumo Conversation";
 
-    let messages = [];
-    let incomplete = false;
-    let expectedTotal = null;
-
-    const chain = document.querySelector(MESSAGE_CHAIN_SELECTOR);
-    if (isVirtualChain(chain)) {
-      const result = await collectVirtualMessages(chain, currentUrl);
-      messages = result.messages;
-      incomplete = result.incomplete;
-      expectedTotal = result.expectedTotal;
-    } else {
-      const messageElements = document.querySelectorAll(MESSAGE_ITEM_SELECTOR);
-      for (const el of messageElements) {
-        const msg = extractMessage(el);
-        if (msg) messages.push(msg);
-      }
-    }
+    const domResult = await collectDom();
+    const { messages, incomplete, expectedTotal } = domResult;
 
     const metadata = {
       Source: "Lumo",

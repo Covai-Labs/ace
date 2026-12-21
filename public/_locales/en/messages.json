@@ -320,7 +320,7 @@
     "description": "API parser mode option"
   },
   "parserModeHelp": {
-    "message": "Controls how conversation text and media are retrieved on ChatGPT and Claude.",
+    "message": "Not every extraction mode is available on all platforms or pages. ACE automatically falls back to an available method when your selected mode is not supported.",
     "description": "Help text for parser mode setting"
   },
   "transferDefaultsTitle": {
@@ -905,5 +905,9 @@
   "dismissNotice": {
     "message": "Dismiss",
     "description": "Accessible label for dismissing the mobile notice"
+  },
+  "parserModeHybrid": {
+    "message": "Hybrid (Combine structured export/API with DOM media when available)",
+    "description": "Hybrid parser mode option"
   }
 }

@@ -271,6 +271,7 @@ export function applyI18n(root = document) {
   root.querySelectorAll('select#parser-mode-select option').forEach((opt) => {
     const parserKey = {
       auto: 'parserModeAuto',
+      hybrid: 'parserModeHybrid',
       prefer_dom: 'parserModeDom',
       prefer_api: 'parserModeApi',
     }[opt.value];
