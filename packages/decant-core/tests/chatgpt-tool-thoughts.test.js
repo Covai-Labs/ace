@@ -309,3 +309,36 @@ test("ChatGPT API linearizers decode &#x20; space entities outside code", () => 
   const mappingText = mappingMessages[0].segments[0].content;
   assert.equal(mappingText, arrayText);
 });
+
+test("ChatGPT API linearizer preserves &#x20; inside 4-backtick, unterminated, double-backtick, and math", () => {
+  const sample = [
+    "Intro&#x20;text",
+    "````markdown",
+    "```html",
+    "<span>&#x20;</span>",
+    "```",
+    "````",
+    "Inline ``code &#x20; here`` and math $a&#x20;b$ done.",
+    "```html",
+    "<div>&#x20;unterminated</div>",
+  ].join("\n");
+
+  const [msg] = linearizeMessagesArray(
+    [
+      {
+        id: "u2",
+        author: { role: "user" },
+        create_time: 1790572781,
+        content: { content_type: "text", parts: [sample] },
+        metadata: {},
+      },
+    ],
+    false,
+  );
+  const text = msg.segments[0].content;
+  assert.ok(text.includes("Intro text"));
+  assert.ok(text.includes("<span>&#x20;</span>"));
+  assert.ok(text.includes("``code &#x20; here``"));
+  assert.ok(text.includes("$a&#x20;b$"));
+  assert.ok(text.includes("<div>&#x20;unterminated</div>"));
+});

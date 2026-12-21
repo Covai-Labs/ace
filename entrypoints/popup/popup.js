@@ -1253,23 +1253,32 @@ document.addEventListener('DOMContentLoaded', async () => {
   const tipLinkEl = document.getElementById('popup-tip-link');
   const tipNextBtn = document.getElementById('popup-tip-next-btn');
 
+  let tipAdvanceInFlight = false;
+
   async function renderNextPopupTip() {
-    if (!tipBannerEl || !tipTextEl) return;
-    const storage =
-      typeof chrome !== 'undefined' && chrome.storage?.local ? chrome.storage.local : null;
-    const { tip } = await pickNextPopupTip(storage);
-    if (!tip) return;
-    tipTextEl.textContent = tip.text;
-    if (tipLinkEl) {
-      if (tip.linkUrl && tip.linkLabel) {
-        tipLinkEl.textContent = tip.linkLabel;
-        tipLinkEl.href = tip.linkUrl;
-        tipLinkEl.classList.remove('hidden');
-      } else {
-        tipLinkEl.classList.add('hidden');
+    if (!tipBannerEl || !tipTextEl || tipAdvanceInFlight) return;
+    tipAdvanceInFlight = true;
+    if (tipNextBtn) tipNextBtn.disabled = true;
+    try {
+      const storage =
+        typeof chrome !== 'undefined' && chrome.storage?.local ? chrome.storage.local : null;
+      const { tip } = await pickNextPopupTip(storage);
+      if (!tip) return;
+      tipTextEl.textContent = tip.text;
+      if (tipLinkEl) {
+        if (tip.linkUrl && tip.linkLabel) {
+          tipLinkEl.textContent = tip.linkLabel;
+          tipLinkEl.href = tip.linkUrl;
+          tipLinkEl.classList.remove('hidden');
+        } else {
+          tipLinkEl.classList.add('hidden');
+        }
       }
+      tipBannerEl.classList.remove('hidden');
+    } finally {
+      tipAdvanceInFlight = false;
+      if (tipNextBtn) tipNextBtn.disabled = false;
     }
-    tipBannerEl.classList.remove('hidden');
   }
 
   if (tipLinkEl) {
@@ -1277,7 +1286,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const url = tipLinkEl.href;
       if (url && typeof chrome !== 'undefined' && chrome.tabs?.create) {
         e.preventDefault();
-        openTabAndClose(url);
+        void openTabAndClose(url);
       }
     });
   }
