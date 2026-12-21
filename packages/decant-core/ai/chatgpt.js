@@ -415,7 +415,10 @@ function decodeMarkdownSpaceEntities(text) {
       }
       if (fenceMatch) {
         const marker = fenceMatch[1];
-        if (marker[0] !== "`" || !line.slice(fenceMatch[0].length).includes("`")) {
+        if (
+          marker[0] !== "`" ||
+          !line.slice(fenceMatch[0].length).includes("`")
+        ) {
           activeFenceChar = marker[0];
           activeFenceLen = marker.length;
           return line;
