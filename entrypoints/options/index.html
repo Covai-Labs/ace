@@ -374,12 +374,16 @@
                 >
                 <select id="parser-mode-select" class="select-input">
                   <option value="auto">Auto (API when available, with DOM fallback)</option>
+                  <option value="hybrid">
+                    Hybrid (Combine structured export/API with DOM media when available)
+                  </option>
                   <option value="prefer_dom">Prefer DOM Mode (Direct element scraping)</option>
                   <option value="prefer_api">Prefer API Mode (Raw payload fetch)</option>
                 </select>
                 <span class="field-help" data-i18n="parserModeHelp"
-                  >Controls how conversation text and media are retrieved on ChatGPT and
-                  Claude.</span
+                  >Not every extraction mode is available on all platforms or pages. ACE
+                  automatically falls back to an available method when your selected mode is not
+                  supported.</span
                 >
               </div>
 
