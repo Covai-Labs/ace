@@ -366,8 +366,10 @@ function decodeLineOutsideInlineCode(line) {
       continue;
     }
 
-    if (ch === "$" && line[i - 1] !== "\\") {
-      inMath = !inMath;
+    if (ch === "$") {
+      if (line[i - 1] !== "\\") {
+        inMath = !inMath;
+      }
       result += ch;
       i += 1;
       continue;
@@ -380,6 +382,11 @@ function decodeLineOutsideInlineCode(line) {
     }
 
     const nextSpecial = line.slice(i).search(/[`$]/);
+    if (nextSpecial === 0) {
+      result += ch;
+      i += 1;
+      continue;
+    }
     const chunkEnd = nextSpecial === -1 ? line.length : i + nextSpecial;
     result += line.slice(i, chunkEnd).replace(SPACE_ENTITY_RE, " ");
     i = chunkEnd;

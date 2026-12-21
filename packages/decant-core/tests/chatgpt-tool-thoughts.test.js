@@ -342,3 +342,20 @@ test("ChatGPT API linearizer preserves &#x20; inside 4-backtick, unterminated, d
   assert.ok(text.includes("$a&#x20;b$"));
   assert.ok(text.includes("<div>&#x20;unterminated</div>"));
 });
+
+test("ChatGPT API linearizer handles escaped dollar signs without hanging", () => {
+  const sample = "Price is \\$10&#x20;each and \\$20&#32;total.";
+  const [msg] = linearizeMessagesArray(
+    [
+      {
+        id: "u3",
+        author: { role: "user" },
+        create_time: 1790572782,
+        content: { content_type: "text", parts: [sample] },
+        metadata: {},
+      },
+    ],
+    false,
+  );
+  assert.equal(msg.segments[0].content, "Price is \\$10 each and \\$20 total.");
+});
