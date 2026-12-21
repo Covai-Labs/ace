@@ -251,6 +251,7 @@ async function runVirtualCollection(chain, url) {
 
   const ordered = [...collected.entries()].sort(([a], [b]) => a - b);
   const messages = ordered.map(([, msg]) => msg);
+  const messagesByIndex = new Map(ordered);
   const coveredIndices = [
     ...new Set([...collected.keys(), ...emptyConfirmed.values()]),
   ].sort((a, b) => a - b);
@@ -265,14 +266,23 @@ async function runVirtualCollection(chain, url) {
         sawGapAfter ||
         (!canScroll && hasAnyGap(chain)));
 
-  return { messages, incomplete, expectedTotal };
+  return { messages, messagesByIndex, incomplete, expectedTotal };
 }
 
 function cloneCollectionResult(result) {
-  return {
+  const cloned = {
     ...result,
     messages: result.messages.map((msg) => ({ ...msg })),
   };
+  if (result.messagesByIndex instanceof Map) {
+    cloned.messagesByIndex = new Map(
+      [...result.messagesByIndex.entries()].map(([index, msg]) => [
+        index,
+        { ...msg },
+      ]),
+    );
+  }
+  return cloned;
 }
 
 function collectVirtualMessages(chain, url) {
@@ -831,12 +841,21 @@ export class LumoParser extends ChatParser {
         return collectVirtualMessages(chain, currentUrl);
       }
       const domMessages = [];
+      const messagesByIndex = new Map();
       const messageElements = document.querySelectorAll(MESSAGE_ITEM_SELECTOR);
-      for (const el of messageElements) {
+      messageElements.forEach((el, index) => {
         const msg = extractMessage(el);
-        if (msg) domMessages.push(msg);
-      }
-      return { messages: domMessages, incomplete: false, expectedTotal: null };
+        if (msg) {
+          domMessages.push(msg);
+          messagesByIndex.set(index, msg);
+        }
+      });
+      return {
+        messages: domMessages,
+        messagesByIndex,
+        incomplete: false,
+        expectedTotal: null,
+      };
     };
 
     if (isFullExport && parserMode !== "prefer_dom") {
@@ -848,7 +867,10 @@ export class LumoParser extends ChatParser {
           return nativeResult;
         }
         const domResult = await collectDom();
-        return mergeLumoHybridMedia(nativeResult, domResult.messages);
+        return mergeLumoHybridMedia(
+          nativeResult,
+          domResult.messagesByIndex || domResult.messages,
+        );
       }
     }
 

@@ -186,3 +186,46 @@ test("mergeLumoHybridMedia warns when attachment placeholder cannot be resolved 
   assert.match(merged.metadata.Warning, /images or attachments/i);
   assert.match(merged.messages[0].content, /attachment:7bf2ea35-missing/);
 });
+
+test("mergeLumoHybridMedia aligns sparse DOM Maps by original data-index instead of array position", () => {
+  const jsonResult = {
+    title: "Sparse Virtual",
+    url: "https://lumo.proton.me/u/2/c/abc",
+    metadata: { Source: "Lumo", Method: "Export" },
+    messages: [
+      { role: "User", content: "" },
+      {
+        role: "Lumo",
+        content: "Earlier reply\n\n![Early image](attachment:early)",
+      },
+      { role: "User", content: "Later prompt" },
+      {
+        role: "Lumo",
+        content: "Later reply\n\n![Late image](attachment:late)",
+      },
+    ],
+  };
+
+  // Simulate partial virtualized DOM where only indices 2 and 3 were rendered
+  const sparseDom = new Map([
+    [2, { role: "User", content: "Later prompt" }],
+    [
+      3,
+      {
+        role: "Lumo",
+        content:
+          "Later reply\n\n![Late image](blob:https://lumo.proton.me/late)",
+      },
+    ],
+  ]);
+
+  const merged = mergeLumoHybridMedia(jsonResult, sparseDom);
+  assert.equal(merged.metadata.Method, "Hybrid");
+  assert.equal(merged.messages[0].content, "");
+  assert.match(merged.messages[1].content, /attachment:early/);
+  assert.match(
+    merged.messages[3].content,
+    /blob:https:\/\/lumo\.proton\.me\/late/,
+  );
+  assert.match(merged.metadata.Warning, /images or attachments/i);
+});
