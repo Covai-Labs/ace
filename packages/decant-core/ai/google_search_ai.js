@@ -220,6 +220,51 @@ function getInitialQueryFallback() {
   return userQuery.trim();
 }
 
+function extractQueryText(el) {
+  if (!el) return "";
+  // Clone the element to avoid mutating the live DOM
+  const clone = typeof el.cloneNode === "function" ? el.cloneNode(true) : el;
+  const prefixEl = clone.querySelector?.(".iMqumd");
+  if (prefixEl) {
+    prefixEl.remove();
+  }
+  let text = clone.textContent || "";
+  // Fallback regex cleanup if needed
+  text = text.replace(/^\s*You\s+said:\s*/i, "").trim();
+  return text;
+}
+
+function extractResponseMarkdown(resEl, turnEl) {
+  if (!resEl) return "";
+  const cleanContainer = sanitizeResponseContainer(resEl);
+  let text = cleanMarkdownSpacing(convertToMarkdown(cleanContainer));
+
+  // Append Sources list if rhs-col sources exist for this turn
+  const sources = turnEl ? extractSourcesFromRhs(turnEl) : [];
+  if (sources.length > 0) {
+    const sourcesMd =
+      "\n\n**Sources:**\n" +
+      sources.map((s) => `- [${s.title}](${s.url})`).join("\n");
+    text += sourcesMd;
+  }
+
+  return text;
+}
+
+function getConversationTitle() {
+  if (typeof document === "undefined") return "Google Search AI Overview";
+  const activeThread = document.querySelector(
+    'button[data-thread-id][aria-current="true"], [data-thread-id][aria-current="true"]',
+  );
+  const sidebarTitle = (
+    activeThread?.getAttribute?.("title") ||
+    activeThread?.textContent ||
+    ""
+  ).trim();
+  if (sidebarTitle) return sidebarTitle;
+  return document.title || "Google Search AI Overview";
+}
+
 export class GoogleSearchAIParser extends ChatParser {
   name = "Google Search AI";
   isAvailable(url) {
@@ -227,96 +272,88 @@ export class GoogleSearchAIParser extends ChatParser {
   }
 
   async parse() {
-    const title = document.title || "Google Search AI Overview";
+    const title = getConversationTitle();
     const messages = [];
+    const initialQuery = getInitialQueryFallback();
 
-    // 1. Extract the user's queries from .sUKAcb
-    const queryElements = document.querySelectorAll(".sUKAcb");
-    const extractedQueries = [];
-    queryElements.forEach((el) => {
-      // Clone the element to avoid mutating the live DOM
-      const clone = el.cloneNode(true);
-      const prefixEl = clone.querySelector(".iMqumd");
-      if (prefixEl) {
-        prefixEl.remove();
-      }
-      let text = clone.textContent || "";
-      // Fallback regex cleanup if needed
-      text = text.replace(/^\s*You\s+said:\s*/i, "").trim();
-      if (text) {
-        extractedQueries.push(text);
-      }
-    });
-
-    // 2. Identify turn elements or fallback containers
-    const turnElements = Array.from(
-      document.querySelectorAll('[data-scope-id="turn"]'),
+    // 1. Walk user queries (.sUKAcb) and assistant turns ([data-scope-id="turn"])
+    // in DOM document order so consecutive assistant replies, regenerations, or
+    // unpaired prompts never shift or drop later turns.
+    const nodes = Array.from(
+      document.querySelectorAll('.sUKAcb, [data-scope-id="turn"]'),
     );
-    const responseContainers = [];
+    const hasTurns = nodes.some(
+      (el) => el.getAttribute?.("data-scope-id") === "turn",
+    );
 
-    if (turnElements.length > 0) {
-      turnElements.forEach((turnEl) => {
+    if (hasTurns) {
+      let sawUserQuery = false;
+      for (const el of nodes) {
+        const isTurn = el.getAttribute?.("data-scope-id") === "turn";
+
+        if (!isTurn) {
+          // If nested inside a turn container, handle it when visiting the turn
+          // (or before the turn's response) to avoid duplicate entries.
+          if (el.closest?.('[data-scope-id="turn"]')) {
+            continue;
+          }
+          const queryText = extractQueryText(el);
+          if (queryText) {
+            messages.push({ role: "User", content: queryText });
+            sawUserQuery = true;
+          }
+          continue;
+        }
+
+        // If this turn contains nested .sUKAcb query elements, emit them first
+        const nestedQueries = el.querySelectorAll?.(".sUKAcb") || [];
+        nestedQueries.forEach((qEl) => {
+          const queryText = extractQueryText(qEl);
+          if (queryText) {
+            messages.push({ role: "User", content: queryText });
+            sawUserQuery = true;
+          }
+        });
+
         const resEl =
-          turnEl.querySelector('[data-container-id="main-col"]') ||
-          turnEl.querySelector(
+          el.querySelector?.('[data-container-id="main-col"]') ||
+          el.querySelector?.(
             '[data-container-id="model-response-placeholder"]',
           );
-        if (resEl) {
-          responseContainers.push({ el: resEl, turnEl });
+        if (!resEl) continue;
+
+        const text = extractResponseMarkdown(resEl, el);
+        if (text) {
+          // If the very first turn has no preceding .sUKAcb query in the DOM,
+          // recover the initial prompt from URL / search box / title.
+          if (!sawUserQuery && initialQuery) {
+            messages.push({ role: "User", content: initialQuery });
+            sawUserQuery = true;
+          }
+          messages.push({ role: "Model", content: text });
         }
-      });
+      }
     } else {
       // Fallback for pages without data-scope-id="turn"
+      let sawUserQuery = false;
+      nodes.forEach((el) => {
+        const queryText = extractQueryText(el);
+        if (queryText) {
+          messages.push({ role: "User", content: queryText });
+          sawUserQuery = true;
+        }
+      });
+      if (!sawUserQuery && initialQuery) {
+        messages.push({ role: "User", content: initialQuery });
+      }
+
       const resEl =
         document.querySelector('[data-container-id="main-col"]') ||
         document.querySelector(
           '[data-container-id="model-response-placeholder"]',
         );
       if (resEl) {
-        responseContainers.push({ el: resEl, turnEl: null });
-      }
-    }
-
-    // 3. Align queries and response containers
-    const initialQuery = getInitialQueryFallback();
-    let queries = [...extractedQueries];
-
-    if (
-      responseContainers.length > 0 &&
-      queries.length === responseContainers.length - 1 &&
-      initialQuery
-    ) {
-      // The initial prompt was only present in URL/search input, subsequent turns are in .sUKAcb
-      queries = [initialQuery, ...queries];
-    } else if (queries.length === 0 && initialQuery) {
-      queries = [initialQuery];
-    }
-
-    // Pair queries and responses in order
-    const totalTurns = Math.max(queries.length, responseContainers.length);
-    for (let i = 0; i < totalTurns; i++) {
-      const query = queries[i] || (i === 0 ? initialQuery : "");
-      const response = responseContainers[i];
-
-      if (query) {
-        messages.push({ role: "User", content: query.trim() });
-      }
-
-      if (response && response.el) {
-        const cleanContainer = sanitizeResponseContainer(response.el);
-        let text = cleanMarkdownSpacing(convertToMarkdown(cleanContainer));
-
-        // Append Sources list if rhs-col sources exist for this turn
-        const sources = response.turnEl
-          ? extractSourcesFromRhs(response.turnEl)
-          : [];
-        if (sources.length > 0) {
-          const sourcesMd =
-            "\n\n**Sources:**\n" +
-            sources.map((s) => `- [${s.title}](${s.url})`).join("\n");
-          text += sourcesMd;
-        }
-
+        const text = extractResponseMarkdown(resEl, null);
         if (text) {
           messages.push({ role: "Model", content: text });
         }
