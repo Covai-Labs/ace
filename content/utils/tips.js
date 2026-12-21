@@ -15,8 +15,20 @@ export const POPUP_TIPS = [
   {
     id: 'free-forever',
     text: 'This add-on will always be free. If you find it useful, a review or GitHub star helps more people find it.',
-    linkLabel: 'Star on GitHub',
-    linkUrl: 'https://github.com/Covai-Labs/ace',
+    links: [
+      {
+        label: 'Chrome',
+        url: 'https://chromewebstore.google.com/detail/ai-chat-exporter-free-pri/cgakhbhkplndjjknhgegfcipffflcaoj',
+      },
+      {
+        label: 'Firefox',
+        url: 'https://addons.mozilla.org/en-US/firefox/addon/ai-chat-export/',
+      },
+      {
+        label: 'GitHub',
+        url: 'https://github.com/Covai-Labs/ace',
+      },
+    ],
   },
   {
     id: 'shortcuts',
@@ -33,6 +45,53 @@ export const POPUP_TIPS = [
 ];
 
 export const POPUP_TIP_STORAGE_KEY = 'popupTipIndex';
+export const POPUP_TIPS_ENABLED_STORAGE_KEY = 'showPopupTips';
+
+/**
+ * Returns normalized link entries for a tip (supports both `links` and legacy `linkLabel`/`linkUrl`).
+ * @param {(typeof POPUP_TIPS)[number] | null | undefined} tip
+ * @returns {Array<{ label: string, url: string }>}
+ */
+export function getTipLinks(tip) {
+  if (!tip) return [];
+  if (Array.isArray(tip.links) && tip.links.length > 0) {
+    return tip.links.filter((link) => link && link.label && link.url);
+  }
+  if (tip.linkLabel && tip.linkUrl) {
+    return [{ label: tip.linkLabel, url: tip.linkUrl }];
+  }
+  return [];
+}
+
+/**
+ * Reads whether rotating popup tips are enabled (defaults to true).
+ * @param {{ get?: Function } | null | undefined} storage
+ * @returns {Promise<boolean>}
+ */
+export async function getPopupTipsEnabled(storage) {
+  if (!storage || typeof storage.get !== 'function') return true;
+  try {
+    const result = await storage.get([POPUP_TIPS_ENABLED_STORAGE_KEY]);
+    return result?.[POPUP_TIPS_ENABLED_STORAGE_KEY] !== false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Persists whether rotating popup tips are enabled.
+ * @param {{ set?: Function } | null | undefined} storage
+ * @param {boolean} enabled
+ * @returns {Promise<void>}
+ */
+export async function setPopupTipsEnabled(storage, enabled) {
+  if (!storage || typeof storage.set !== 'function') return;
+  try {
+    await storage.set({ [POPUP_TIPS_ENABLED_STORAGE_KEY]: Boolean(enabled) });
+  } catch {
+    // Ignore storage persistence errors
+  }
+}
 
 /**
  * Returns the next tip index in sequence so each open shows a different tip.

@@ -7,6 +7,11 @@ import {
   requestPermission,
   removePermission,
 } from '../../content/utils/permissions.js';
+import {
+  POPUP_TIPS_ENABLED_STORAGE_KEY,
+  getPopupTipsEnabled,
+  setPopupTipsEnabled,
+} from '../../content/utils/tips.js';
 
 function applyTheme(theme) {
   if (theme && theme !== 'system') {
@@ -73,6 +78,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const defaultPageBreak = document.getElementById('default-page-break');
   const defaultSplitLongPng = document.getElementById('default-split-long-png');
   const showContextMenuCheckbox = document.getElementById('show-context-menu-checkbox');
+  const showPopupTipsCheckbox = document.getElementById('show-popup-tips-checkbox');
   const messageNumberingSelect = document.getElementById('message-numbering-select');
   const filenameTemplateInput = document.getElementById('filename-template-input');
   const filenamePreview = document.getElementById('filename-preview');
@@ -171,6 +177,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (defaultPageBreak) defaultPageBreak.checked = stored.pageBreakPerPrompt === true;
   if (defaultSplitLongPng) defaultSplitLongPng.checked = stored.splitLongPng === true;
   if (showContextMenuCheckbox) showContextMenuCheckbox.checked = stored.showContextMenu !== false;
+  if (showPopupTipsCheckbox) {
+    showPopupTipsCheckbox.checked = await getPopupTipsEnabled(chrome.storage?.local);
+  }
   if (messageNumberingSelect) {
     messageNumberingSelect.value = normalizeMessageNumbering(stored.messageNumbering);
   }
@@ -283,6 +292,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (showContextMenuCheckbox) {
     showContextMenuCheckbox.addEventListener('change', () => {
       chrome.storage.sync.set({ showContextMenu: showContextMenuCheckbox.checked });
+      showToast();
+    });
+  }
+
+  if (showPopupTipsCheckbox) {
+    showPopupTipsCheckbox.addEventListener('change', () => {
+      void setPopupTipsEnabled(chrome.storage?.local, showPopupTipsCheckbox.checked);
       showToast();
     });
   }
@@ -577,6 +593,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (changes.showContextMenu && showContextMenuCheckbox) {
           showContextMenuCheckbox.checked = changes.showContextMenu.newValue !== false;
         }
+      }
+      if (
+        areaName === 'local' &&
+        changes[POPUP_TIPS_ENABLED_STORAGE_KEY] &&
+        showPopupTipsCheckbox
+      ) {
+        showPopupTipsCheckbox.checked = changes[POPUP_TIPS_ENABLED_STORAGE_KEY].newValue !== false;
       }
     });
   }

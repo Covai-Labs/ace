@@ -667,11 +667,15 @@ select:focus {
   margin: 0;
 }
 
+.popup-tip-links {
+  display: inline;
+  margin-left: 4px;
+}
+
 .popup-tip-link {
   color: var(--accent-color);
   font-weight: 600;
   text-decoration: none;
-  margin-left: 4px;
   white-space: nowrap;
 }
 
@@ -679,7 +683,20 @@ select:focus {
   text-decoration: underline;
 }
 
-.popup-tip-next-btn {
+.popup-tip-link-sep {
+  color: var(--text-muted);
+  margin: 0 4px;
+}
+
+.popup-tip-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.popup-tip-next-btn,
+.popup-tip-close-btn {
   flex-shrink: 0;
   width: 22px;
   height: 22px;
@@ -699,7 +716,8 @@ select:focus {
     color 0.15s ease;
 }
 
-.popup-tip-next-btn:hover {
+.popup-tip-next-btn:hover,
+.popup-tip-close-btn:hover {
   background: var(--secondary-bg);
   color: var(--text-primary);
 }

@@ -15,7 +15,13 @@ import {
   registerShortcutHandler,
   createShortcutSheet,
 } from '../../content/utils/ui-shortcuts.js';
-import { pickNextPopupTip } from '../../content/utils/tips.js';
+import {
+  POPUP_TIPS_ENABLED_STORAGE_KEY,
+  getPopupTipsEnabled,
+  getTipLinks,
+  pickNextPopupTip,
+  setPopupTipsEnabled,
+} from '../../content/utils/tips.js';
 
 const logger = createLogger('Popup');
 
@@ -1250,45 +1256,68 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Rotating tip footer (shown in both popup and embedded side panel)
   const tipBannerEl = document.getElementById('popup-tip-banner');
   const tipTextEl = document.getElementById('popup-tip-text');
-  const tipLinkEl = document.getElementById('popup-tip-link');
+  const tipLinksEl = document.getElementById('popup-tip-links');
   const tipNextBtn = document.getElementById('popup-tip-next-btn');
+  const tipCloseBtn = document.getElementById('popup-tip-close-btn');
+  const tipStorage =
+    typeof chrome !== 'undefined' && chrome.storage?.local ? chrome.storage.local : null;
 
   let tipAdvanceInFlight = false;
 
-  async function renderNextPopupTip() {
+  function renderTipLinks(tip) {
+    if (!tipLinksEl) return;
+    tipLinksEl.innerHTML = '';
+    const links = getTipLinks(tip);
+    if (links.length === 0) {
+      tipLinksEl.classList.add('hidden');
+      return;
+    }
+    links.forEach((link, idx) => {
+      if (idx > 0) {
+        const sep = document.createElement('span');
+        sep.className = 'popup-tip-link-sep';
+        sep.setAttribute('aria-hidden', 'true');
+        sep.textContent = '·';
+        tipLinksEl.appendChild(sep);
+      }
+      const anchor = document.createElement('a');
+      anchor.className = 'popup-tip-link';
+      anchor.href = link.url;
+      anchor.textContent = link.label;
+      anchor.target = '_blank';
+      anchor.rel = 'noopener noreferrer';
+      anchor.addEventListener('click', (e) => {
+        if (link.url && typeof chrome !== 'undefined' && chrome.tabs?.create) {
+          e.preventDefault();
+          void openTabAndClose(link.url);
+        }
+      });
+      tipLinksEl.appendChild(anchor);
+    });
+    tipLinksEl.classList.remove('hidden');
+  }
+
+  async function renderNextPopupTip({ checkEnabled = false } = {}) {
     if (!tipBannerEl || !tipTextEl || tipAdvanceInFlight) return;
     tipAdvanceInFlight = true;
     if (tipNextBtn) tipNextBtn.disabled = true;
     try {
-      const storage =
-        typeof chrome !== 'undefined' && chrome.storage?.local ? chrome.storage.local : null;
-      const { tip } = await pickNextPopupTip(storage);
-      if (!tip) return;
-      tipTextEl.textContent = tip.text;
-      if (tipLinkEl) {
-        if (tip.linkUrl && tip.linkLabel) {
-          tipLinkEl.textContent = tip.linkLabel;
-          tipLinkEl.href = tip.linkUrl;
-          tipLinkEl.classList.remove('hidden');
-        } else {
-          tipLinkEl.classList.add('hidden');
+      if (checkEnabled) {
+        const enabled = await getPopupTipsEnabled(tipStorage);
+        if (!enabled) {
+          tipBannerEl.classList.add('hidden');
+          return;
         }
       }
+      const { tip } = await pickNextPopupTip(tipStorage);
+      if (!tip) return;
+      tipTextEl.textContent = tip.text;
+      renderTipLinks(tip);
       tipBannerEl.classList.remove('hidden');
     } finally {
       tipAdvanceInFlight = false;
       if (tipNextBtn) tipNextBtn.disabled = false;
     }
-  }
-
-  if (tipLinkEl) {
-    tipLinkEl.addEventListener('click', (e) => {
-      const url = tipLinkEl.href;
-      if (url && typeof chrome !== 'undefined' && chrome.tabs?.create) {
-        e.preventDefault();
-        void openTabAndClose(url);
-      }
-    });
   }
 
   if (tipNextBtn) {
@@ -1297,7 +1326,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  void renderNextPopupTip();
+  if (tipCloseBtn) {
+    tipCloseBtn.addEventListener('click', () => {
+      if (tipBannerEl) tipBannerEl.classList.add('hidden');
+      void setPopupTipsEnabled(tipStorage, false);
+    });
+  }
+
+  if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName !== 'local' || !(POPUP_TIPS_ENABLED_STORAGE_KEY in changes)) return;
+      const enabled = changes[POPUP_TIPS_ENABLED_STORAGE_KEY].newValue !== false;
+      if (!enabled) {
+        if (tipBannerEl) tipBannerEl.classList.add('hidden');
+      } else if (tipBannerEl?.classList.contains('hidden')) {
+        void renderNextPopupTip();
+      }
+    });
+  }
+
+  void renderNextPopupTip({ checkEnabled: true });
 
   // Shortcut Cheat Sheet & Local Single-Key Dispatcher
   const shortcutSheet = createShortcutSheet({
