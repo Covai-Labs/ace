@@ -110,9 +110,10 @@ export function getNextTipIndex(previousIndex, total = POPUP_TIPS.length) {
 /**
  * Reads the last shown tip index, advances it, persists the new index, and returns the tip.
  * @param {{ get?: Function, set?: Function } | null | undefined} storage
+ * @param {{ shouldPersist?: () => boolean }} [options]
  * @returns {Promise<{ index: number, tip: (typeof POPUP_TIPS)[number] }>}
  */
-export async function pickNextPopupTip(storage) {
+export async function pickNextPopupTip(storage, { shouldPersist } = {}) {
   let previousIndex = null;
   if (storage && typeof storage.get === 'function') {
     try {
@@ -124,8 +125,9 @@ export async function pickNextPopupTip(storage) {
   }
 
   const index = getNextTipIndex(previousIndex, POPUP_TIPS.length);
+  const canPersist = typeof shouldPersist === 'function' ? shouldPersist() : true;
 
-  if (storage && typeof storage.set === 'function') {
+  if (canPersist && storage && typeof storage.set === 'function') {
     try {
       await storage.set({ [POPUP_TIP_STORAGE_KEY]: index });
     } catch {

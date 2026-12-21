@@ -151,6 +151,27 @@ test('getPopupTipsEnabled and setPopupTipsEnabled handle missing or broken stora
   );
 });
 
+test('pickNextPopupTip skips persisting when shouldPersist returns false during delayed read', async () => {
+  const data = { [POPUP_TIP_STORAGE_KEY]: 0 };
+  let dismissed = false;
+  let setCalls = 0;
+  const storage = {
+    async get() {
+      // Simulate user dismissing while storage read is in flight
+      dismissed = true;
+      return { [POPUP_TIP_STORAGE_KEY]: data[POPUP_TIP_STORAGE_KEY] };
+    },
+    async set(obj) {
+      setCalls += 1;
+      Object.assign(data, obj);
+    },
+  };
+
+  await pickNextPopupTip(storage, { shouldPersist: () => !dismissed });
+  assert.equal(setCalls, 0);
+  assert.equal(data[POPUP_TIP_STORAGE_KEY], 0);
+});
+
 test('popup markup, styles, and script wire rotating tip banner and dismiss toggle', () => {
   const html = fs.readFileSync('entrypoints/popup/index.html', 'utf8');
   const css = fs.readFileSync('entrypoints/popup/popup.css', 'utf8');

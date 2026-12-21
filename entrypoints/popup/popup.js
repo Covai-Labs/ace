@@ -1263,6 +1263,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     typeof chrome !== 'undefined' && chrome.storage?.local ? chrome.storage.local : null;
 
   let tipAdvanceInFlight = false;
+  let tipsDismissed = false;
+  let tipGeneration = 0;
 
   function renderTipLinks(tip) {
     if (!tipLinksEl) return;
@@ -1298,19 +1300,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   async function renderNextPopupTip({ checkEnabled = false } = {}) {
-    if (!tipBannerEl || !tipTextEl || tipAdvanceInFlight) return;
+    if (!tipBannerEl || !tipTextEl || tipAdvanceInFlight || tipsDismissed) return;
+    const generation = tipGeneration;
     tipAdvanceInFlight = true;
     if (tipNextBtn) tipNextBtn.disabled = true;
     try {
       if (checkEnabled) {
         const enabled = await getPopupTipsEnabled(tipStorage);
-        if (!enabled) {
+        if (!enabled || tipsDismissed || generation !== tipGeneration) {
+          tipsDismissed = !enabled ? true : tipsDismissed;
           tipBannerEl.classList.add('hidden');
           return;
         }
       }
-      const { tip } = await pickNextPopupTip(tipStorage);
-      if (!tip) return;
+      const { tip } = await pickNextPopupTip(tipStorage, {
+        shouldPersist: () => !tipsDismissed && generation === tipGeneration,
+      });
+      if (!tip || tipsDismissed || generation !== tipGeneration) return;
       tipTextEl.textContent = tip.text;
       renderTipLinks(tip);
       tipBannerEl.classList.remove('hidden');
@@ -1328,6 +1334,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (tipCloseBtn) {
     tipCloseBtn.addEventListener('click', () => {
+      tipGeneration += 1;
+      tipsDismissed = true;
       if (tipBannerEl) tipBannerEl.classList.add('hidden');
       void setPopupTipsEnabled(tipStorage, false);
     });
@@ -1338,9 +1346,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (areaName !== 'local' || !(POPUP_TIPS_ENABLED_STORAGE_KEY in changes)) return;
       const enabled = changes[POPUP_TIPS_ENABLED_STORAGE_KEY].newValue !== false;
       if (!enabled) {
+        tipGeneration += 1;
+        tipsDismissed = true;
         if (tipBannerEl) tipBannerEl.classList.add('hidden');
-      } else if (tipBannerEl?.classList.contains('hidden')) {
-        void renderNextPopupTip();
+      } else {
+        tipsDismissed = false;
+        if (tipBannerEl?.classList.contains('hidden')) {
+          void renderNextPopupTip();
+        }
       }
     });
   }
