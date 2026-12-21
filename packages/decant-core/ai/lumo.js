@@ -290,6 +290,292 @@ function collectVirtualMessages(chain, url) {
   return promise.then(cloneCollectionResult);
 }
 
+const NATIVE_EXPORT_HELPER_PATH = "content/lumo_export_helper.js";
+const NATIVE_EXPORT_TIMEOUT_MS = 5_000;
+const MENU_WAIT_TIMEOUT_MS = 500;
+const MENU_POLL_INTERVAL_MS = 50;
+let lumoExportHelperInjected = false;
+let activeNativeExportPromise = null;
+
+function extractConversationId(url) {
+  if (!url || typeof url !== "string") return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.pathname.startsWith("/guest")) return null;
+    const match = parsed.pathname.match(/\/c\/([^/?#]+)/);
+    return match ? decodeURIComponent(match[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseLumoExportJson(data, currentUrl = "") {
+  if (!data || typeof data !== "object" || !data.mapping) return null;
+  if (typeof data.mapping !== "object") return null;
+
+  const mapping = data.mapping;
+  const startId = data.current_node;
+  if (!startId || !mapping[startId]) return null;
+
+  const chain = [];
+  const visited = new Set();
+  let nodeId = startId;
+
+  while (nodeId && mapping[nodeId] && !visited.has(nodeId)) {
+    visited.add(nodeId);
+    const node = mapping[nodeId];
+    if (node.message) {
+      chain.push(node.message);
+    }
+    nodeId = node.parent;
+  }
+
+  chain.reverse();
+
+  const messages = [];
+  let model = "";
+
+  for (const msg of chain) {
+    const roleRaw = msg?.author?.role;
+    if (roleRaw !== "user" && roleRaw !== "assistant") continue;
+
+    let text = "";
+    const content = msg?.content;
+    if (typeof content === "string") {
+      text = content.trim();
+    } else if (Array.isArray(content?.parts)) {
+      text = content.parts
+        .filter((part) => typeof part === "string")
+        .join("\n")
+        .trim();
+    }
+    if (!text) continue;
+
+    if (
+      roleRaw === "assistant" &&
+      typeof msg?.metadata?.model_slug === "string"
+    ) {
+      model = msg.metadata.model_slug;
+    }
+
+    messages.push({
+      role: roleRaw === "user" ? "User" : "Lumo",
+      content: text,
+    });
+  }
+
+  if (!messages.length) return null;
+
+  const metadata = {
+    Source: "Lumo",
+    Date: new Date().toLocaleString(),
+    Link: currentUrl,
+    Method: "Export",
+  };
+  if (model) {
+    metadata.Model = model;
+  }
+
+  return {
+    title:
+      typeof data.title === "string" && data.title.trim()
+        ? data.title.trim()
+        : "Lumo Conversation",
+    messages,
+    url: currentUrl,
+    metadata,
+  };
+}
+
+function waitForElement(finder, timeoutMs = MENU_WAIT_TIMEOUT_MS) {
+  const existing = finder();
+  if (existing) return Promise.resolve(existing);
+
+  const deadline = Date.now() + timeoutMs;
+  return new Promise((resolve) => {
+    const tick = () => {
+      const found = finder();
+      if (found || Date.now() >= deadline) {
+        resolve(found || null);
+        return;
+      }
+      setTimeout(tick, MENU_POLL_INTERVAL_MS);
+    };
+    setTimeout(tick, MENU_POLL_INTERVAL_MS);
+  });
+}
+
+function findExportMenuButton() {
+  for (const btn of document.querySelectorAll("button.chat-menu-item")) {
+    const text = (btn.textContent || "").trim();
+    if (
+      /^export$/i.test(text) ||
+      btn.querySelector("svg.lucide-square-arrow-right-exit")
+    ) {
+      return btn;
+    }
+  }
+  return null;
+}
+
+function findRowMenuTrigger(row) {
+  if (!row) return null;
+  return (
+    row.querySelector('button[aria-haspopup="menu"]') ||
+    row.querySelector('button[aria-label*="more" i]') ||
+    row.querySelector('button[aria-label*="option" i]') ||
+    row.querySelector("button")
+  );
+}
+
+function injectLumoExportHelper() {
+  if (lumoExportHelperInjected) return Promise.resolve(true);
+  if (
+    typeof chrome === "undefined" ||
+    !chrome.runtime ||
+    typeof chrome.runtime.getURL !== "function"
+  ) {
+    return Promise.resolve(false);
+  }
+
+  return new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = chrome.runtime.getURL(NATIVE_EXPORT_HELPER_PATH);
+    script.onload = () => {
+      lumoExportHelperInjected = true;
+      script.remove();
+      resolve(true);
+    };
+    script.onerror = () => {
+      script.remove();
+      resolve(false);
+    };
+    (document.head || document.documentElement).appendChild(script);
+  });
+}
+
+function createCaptureToken() {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return crypto.randomUUID();
+  }
+  return `lumo-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+async function runNativeExport(currentUrl) {
+  const conversationId = extractConversationId(currentUrl);
+  if (!conversationId) return null;
+
+  const sidebarLink = Array.from(
+    document.querySelectorAll('a[href*="/c/"]'),
+  ).find((a) =>
+    (a.getAttribute("href") || "").includes(`/c/${conversationId}`),
+  );
+  const row = sidebarLink?.closest("li");
+  if (!row) return null;
+
+  const helperReady = await injectLumoExportHelper();
+  if (!helperReady) return null;
+
+  const origin = window.location.origin;
+  const token = createCaptureToken();
+  let menuOpened = false;
+
+  const cleanupRow = () => {
+    if (menuOpened) {
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    }
+    row.dispatchEvent(new MouseEvent("pointerleave", { bubbles: true }));
+    row.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true }));
+  };
+
+  try {
+    // Reveal the row's hover-only menu button
+    row.dispatchEvent(new MouseEvent("pointerenter", { bubbles: true }));
+    row.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+    row.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+
+    const menuTrigger = await waitForElement(() => findRowMenuTrigger(row));
+    if (!menuTrigger) return null;
+
+    menuTrigger.click();
+    menuOpened = true;
+
+    const exportBtn = await waitForElement(findExportMenuButton);
+    if (!exportBtn) return null;
+
+    const capturePromise = new Promise((resolve) => {
+      let settled = false;
+      let timer = null;
+
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        window.removeEventListener("message", onMessage);
+        resolve(value);
+      };
+
+      const onMessage = (event) => {
+        if (event.origin !== origin || event.source !== window) return;
+        const msg = event.data;
+        if (!msg || typeof msg !== "object" || msg.token !== token) return;
+
+        if (msg.type === "AckLumoExportCapture") {
+          exportBtn.click();
+        } else if (msg.type === "RspLumoExportCapture") {
+          finish(msg.ok ? msg.jsonText : null);
+        }
+      };
+
+      window.addEventListener("message", onMessage);
+      timer = setTimeout(() => {
+        window.postMessage({ type: "CancelLumoExportCapture", token }, origin);
+        finish(null);
+      }, NATIVE_EXPORT_TIMEOUT_MS);
+
+      window.postMessage(
+        {
+          type: "ReqLumoExportCapture",
+          token,
+          timeoutMs: NATIVE_EXPORT_TIMEOUT_MS,
+        },
+        origin,
+      );
+    });
+
+    const jsonText = await capturePromise;
+    if (!jsonText) return null;
+
+    const parsed = JSON.parse(jsonText);
+    return parseLumoExportJson(parsed, currentUrl);
+  } catch {
+    return null;
+  } finally {
+    cleanupRow();
+  }
+}
+
+function tryNativeExport(currentUrl) {
+  if (activeNativeExportPromise) {
+    return activeNativeExportPromise.then((res) =>
+      res ? cloneCollectionResult(res) : null,
+    );
+  }
+
+  const promise = runNativeExport(currentUrl).finally(() => {
+    if (activeNativeExportPromise === promise) {
+      activeNativeExportPromise = null;
+    }
+  });
+  activeNativeExportPromise = promise;
+  return promise.then((res) => (res ? cloneCollectionResult(res) : null));
+}
+
 export class LumoParser extends ChatParser {
   name = "Lumo";
   isAvailable(url) {
@@ -297,6 +583,16 @@ export class LumoParser extends ChatParser {
   }
 
   async parse() {
+    const currentUrl =
+      typeof window !== "undefined" && window.location
+        ? window.location.href || ""
+        : "";
+
+    const nativeResult = await tryNativeExport(currentUrl);
+    if (nativeResult) {
+      return nativeResult;
+    }
+
     // Extract Title
     let title = "";
     const titleBtn = document.querySelector(
@@ -308,11 +604,6 @@ export class LumoParser extends ChatParser {
       title = document.title.replace(/\s*-\s*Lumo.*$/i, "").trim();
     }
     title = title || "Lumo Conversation";
-
-    const currentUrl =
-      typeof window !== "undefined" && window.location
-        ? window.location.href || ""
-        : "";
 
     let messages = [];
     let incomplete = false;

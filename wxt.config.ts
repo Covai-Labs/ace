@@ -213,6 +213,7 @@ export default defineConfig({
           resources: [
             'content/chatgpt_helper.js',
             'content/claude_react_reader.js',
+            'content/lumo_export_helper.js',
             'content/lib/*',
             'schemas/*',
           ],

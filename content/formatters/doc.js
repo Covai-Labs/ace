@@ -24,6 +24,7 @@ export class DocFormatter extends ExportFormatter {
     const link = resolveConversationLink(conversation, options, '');
     const model = conversation.metadata?.Model || '';
     const method = conversation.metadata?.Method || '';
+    const warning = conversation.metadata?.Warning || '';
 
     const metaParts = [`Exported from ${escapeHtml(platform)}`, formattedDate];
     if (shouldIncludeAttribution(options)) {
@@ -323,6 +324,7 @@ export class DocFormatter extends ExportFormatter {
   <div class="header-box">
     <div class="chat-title">${escapeHtml(title || 'AI Chat Export')}</div>
     <div class="meta-info">${metaParts.join(' • ')}</div>
+    ${warning ? `<div style="margin-top: 8pt; padding: 6pt 10pt; border-left: 3pt solid #f59e0b; background-color: #fef3c7; color: #92400e; font-size: 9.5pt;"><strong>Warning:</strong> ${escapeHtml(warning)}</div>` : ''}
   </div>
   ${tocHtml}${formattedMessages}
 </body>

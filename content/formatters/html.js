@@ -25,6 +25,7 @@ export class HtmlFormatter extends ExportFormatter {
     const link = resolveConversationLink(conversation, options, '');
     const model = conversation.metadata?.Model || '';
     const method = conversation.metadata?.Method || '';
+    const warning = conversation.metadata?.Warning || '';
     const selectedTheme = options?.theme || conversation?.theme || '';
     const themeAttr =
       selectedTheme && selectedTheme !== 'system'
@@ -423,6 +424,17 @@ ${prismJs}
       display: flex;
       align-items: center;
       gap: 0.25rem;
+    }
+
+    .meta-warning {
+      margin-top: 0.75rem;
+      padding: 0.625rem 0.875rem;
+      border-radius: 6px;
+      border-left: 3px solid #f59e0b;
+      background: rgba(245, 158, 11, 0.12);
+      color: var(--text-primary);
+      font-size: 0.875rem;
+      line-height: 1.45;
     }
 
     .badge {
@@ -1189,6 +1201,7 @@ ${DIL_STYLES}
           ${method ? `<span class="meta-item">Method: ${escapeHtml(method)}</span>` : ''}
         </div>
         <h1>${escapeHtml(title || 'AI Chat Export')}</h1>
+        ${warning ? `<div class="meta-warning" role="alert"><strong>Warning:</strong> ${escapeHtml(warning)}</div>` : ''}
       </div>
     </header>
 
