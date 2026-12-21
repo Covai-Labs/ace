@@ -355,3 +355,131 @@ test("sanitizeResponseContainer strips highlight boundary labels (.iMqumd, [data
     "La **fotosíntesis** es el proceso **químico** con `CO2`.\n\nTexto resaltado limpio.",
   );
 });
+
+test("GoogleSearchAIParser preserves chronological order with consecutive model turns and avoids shifting/dropping prompts", async () => {
+  const html = [
+    "<html><head><title>Drive setup - Google Search</title></head><body>",
+    '<div class="sUKAcb"><div class="iMqumd">You said:</div>How do I mount a drive?</div>',
+    '<div data-scope-id="turn"><div data-container-id="main-col"><p>Use the mount command.</p></div></div>',
+    // Consecutive assistant turn (e.g. regeneration / follow-up block without a new .sUKAcb)
+    '<div data-scope-id="turn"><div data-container-id="main-col"><p>Check permissions with ls -la.</p></div></div>',
+    '<div class="sUKAcb"><div class="iMqumd">You said:</div>How do I format the partition?</div>',
+    '<div data-scope-id="turn"><div data-container-id="main-col"><p>Use mkfs.ext4 on the target partition.</p></div></div>',
+    // Another user prompt with no response yet
+    '<div class="sUKAcb"><div class="iMqumd">You said:</div>How do I verify with lsblk?</div>',
+    "</body></html>",
+  ].join("");
+  const { document, window } = parseHTML(html);
+  globalThis.document = document;
+  globalThis.window = window;
+
+  const parser = new GoogleSearchAIParser();
+  const result = await parser.parse();
+
+  assert.deepEqual(
+    result.messages.map((m) => [m.role, m.content]),
+    [
+      ["User", "How do I mount a drive?"],
+      ["Model", "Use the mount command."],
+      ["Model", "Check permissions with ls -la."],
+      ["User", "How do I format the partition?"],
+      ["Model", "Use mkfs.ext4 on the target partition."],
+      ["User", "How do I verify with lsblk?"],
+    ],
+  );
+});
+
+test("GoogleSearchAIParser handles nested .sUKAcb inside [data-scope-id=turn] without duplicating prompts", async () => {
+  const html = [
+    "<html><head><title>Nested turns - Google Search</title></head><body>",
+    '<div data-scope-id="turn">',
+    '  <div class="sUKAcb"><div class="iMqumd">You said:</div>First question</div>',
+    '  <div data-container-id="main-col"><p>First answer</p></div>',
+    "</div>",
+    '<div data-scope-id="turn">',
+    '  <div class="sUKAcb"><div class="iMqumd">You said:</div>Second question</div>',
+    '  <div data-container-id="main-col"><p>Second answer</p></div>',
+    "</div>",
+    "</body></html>",
+  ].join("");
+  const { document, window } = parseHTML(html);
+  globalThis.document = document;
+  globalThis.window = window;
+
+  const parser = new GoogleSearchAIParser();
+  const result = await parser.parse();
+
+  assert.deepEqual(
+    result.messages.map((m) => [m.role, m.content]),
+    [
+      ["User", "First question"],
+      ["Model", "First answer"],
+      ["User", "Second question"],
+      ["Model", "Second answer"],
+    ],
+  );
+});
+
+test("GoogleSearchAIParser prefers active sidebar thread title over document.title", async () => {
+  const html = [
+    "<html><head><title>https://github.com/example/very-long-initial-prompt - Google Search</title></head><body>",
+    '<div aria-label="AI Mode history">',
+    '  <button data-thread-id="thread-1" aria-current="true" title="Keyboard Level Synchronization">Keyboard Level Synchronization</button>',
+    '  <button data-thread-id="thread-2" title="Other Thread">Other Thread</button>',
+    "</div>",
+    '<div class="sUKAcb"><div class="iMqumd">You said:</div>Long initial question</div>',
+    '<div data-scope-id="turn"><div data-container-id="main-col"><p>Answer text.</p></div></div>',
+    "</body></html>",
+  ].join("");
+  const { document, window } = parseHTML(html);
+  globalThis.document = document;
+  globalThis.window = window;
+
+  const parser = new GoogleSearchAIParser();
+  const result = await parser.parse();
+
+  assert.equal(result.title, "Keyboard Level Synchronization");
+});
+
+test("GoogleSearchAIParser uses active sidebar thread textContent when title attribute is empty", async () => {
+  const html = [
+    "<html><head><title>Fallback Title - Google Search</title></head><body>",
+    '<div aria-label="AI Mode history">',
+    '  <button data-thread-id="thread-1" aria-current="true" title="">Concise Sidebar Title</button>',
+    "</div>",
+    '<div class="sUKAcb"><div class="iMqumd">You said:</div>Question</div>',
+    '<div data-scope-id="turn"><div data-container-id="main-col"><p>Answer.</p></div></div>',
+    "</body></html>",
+  ].join("");
+  const { document, window } = parseHTML(html);
+  globalThis.document = document;
+  globalThis.window = window;
+
+  const parser = new GoogleSearchAIParser();
+  const result = await parser.parse();
+
+  assert.equal(result.title, "Concise Sidebar Title");
+});
+
+test("GoogleSearchAIParser recovers initialQuery on the first turn even if its response is empty", async () => {
+  const html = [
+    "<html><head><title>Initial Prompt - Google Search</title></head><body>",
+    '<div data-scope-id="turn"><div data-container-id="main-col"></div></div>',
+    '<div data-scope-id="turn"><div data-container-id="main-col"><p>Follow-up answer.</p></div></div>',
+    "</body></html>",
+  ].join("");
+  const { document, window } = parseHTML(html);
+  globalThis.document = document;
+  globalThis.window = window;
+
+  const parser = new GoogleSearchAIParser();
+  const result = await parser.parse();
+
+  assert.deepEqual(
+    result.messages.map((m) => [m.role, m.content]),
+    [
+      ["User", "Initial Prompt"],
+      ["Model", "Follow-up answer."],
+    ],
+  );
+});
