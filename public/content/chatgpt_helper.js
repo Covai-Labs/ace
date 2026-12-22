@@ -92,14 +92,63 @@ if (!window.__chatgptHelperInjected) {
         headers["oai-device-id"] = deviceId;
       }
 
-      const res = await fetch(
+      let res = await fetch(
         `https://chatgpt.com/backend-api/conversation/${convId}`,
         {
           headers,
         },
       );
+      if (!res.ok) {
+        const paginatedRes = await fetch(
+          `https://chatgpt.com/backend-api/conversations/${convId}?num_turns=10&include_has_versions=true`,
+          {
+            headers,
+          },
+        );
+        if (paginatedRes.ok) {
+          res = paginatedRes;
+        }
+      }
       if (!res.ok) throw new Error(`API returned ${res.status}`);
       const data = await res.json();
+
+      // If the backend returned a paginated `messages` array, walk backwards
+      // through earlier pages so full conversations are exported.
+      if (
+        Array.isArray(data.messages) &&
+        data.page_info?.has_previous_page &&
+        data.page_info?.start_cursor
+      ) {
+        const allMessages = [...data.messages];
+        let cursor = data.page_info.start_cursor;
+        let hasPrevious = true;
+        const seenCursors = new Set();
+        const MAX_PAGES = 100;
+
+        for (
+          let page = 0;
+          page < MAX_PAGES && hasPrevious && cursor && !seenCursors.has(cursor);
+          page++
+        ) {
+          seenCursors.add(cursor);
+          const pageRes = await fetch(
+            `https://chatgpt.com/backend-api/conversations/${convId}/messages?before=${encodeURIComponent(cursor)}&num_turns=10&include_has_versions=true`,
+            { headers },
+          );
+          if (!pageRes.ok) break;
+          const pageData = await pageRes.json();
+          if (
+            Array.isArray(pageData.messages) &&
+            pageData.messages.length > 0
+          ) {
+            allMessages.unshift(...pageData.messages);
+          }
+          hasPrevious = Boolean(pageData.page_info?.has_previous_page);
+          cursor = pageData.page_info?.start_cursor || null;
+        }
+
+        data.messages = allMessages;
+      }
 
       let images = {};
       if (includeImages) {

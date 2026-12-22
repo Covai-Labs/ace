@@ -1,5 +1,7 @@
 const TURN_SELECTOR =
   'article, [data-testid^="conversation-turn-"], section[data-turn-id], [data-message-author-role], [data-message-role]';
+const TRANSCRIPT_TURN_SELECTOR =
+  '[data-transcript-key^="user-message-"], [data-transcript-key^="assistant-message-"], [data-turn-response="answer"]';
 const DEFAULT_RENDER_WAIT_MS = 160;
 
 function delay(ms) {
@@ -35,23 +37,25 @@ export function getConversationTurnIndex(turn) {
 
 export function getConversationTurns(doc = document) {
   if (!doc || typeof doc.querySelectorAll !== "function") return [];
-  const turns = Array.from(doc.querySelectorAll(TURN_SELECTOR));
+  let turns = Array.from(doc.querySelectorAll(TURN_SELECTOR));
+  if (turns.length === 0) {
+    turns = Array.from(doc.querySelectorAll(TRANSCRIPT_TURN_SELECTOR));
+  }
   // Filter out nested duplicates and recovery placeholders
   const filtered = turns.filter((el) => {
     if (el.matches?.("[data-conversation-recovery]")) return false;
     return !turns.some((parent) => parent !== el && parent.contains(el));
   });
 
+  const hasExplicitIndex = filtered.some(
+    (el) => getConversationTurnIndex(el) !== Number.POSITIVE_INFINITY,
+  );
+  if (!hasExplicitIndex) return filtered;
+
   return filtered.sort((a, b) => {
     const idxA = getConversationTurnIndex(a);
     const idxB = getConversationTurnIndex(b);
     if (idxA !== idxB) return idxA - idxB;
-    if (typeof a.compareDocumentPosition === "function") {
-      return a.compareDocumentPosition(b) &
-        (doc.defaultView?.Node?.DOCUMENT_POSITION_FOLLOWING || 4)
-        ? -1
-        : 1;
-    }
     return 0;
   });
 }
