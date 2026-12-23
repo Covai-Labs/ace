@@ -1074,34 +1074,45 @@ export class ChatGPTParser extends ChatParser {
 
   getRoleElement(container) {
     if (
-      container.matches?.("[data-message-author-role], [data-message-role]")
+      container.matches?.(
+        "[data-message-author-role], [data-message-role], [data-conversation-role]",
+      )
     ) {
       return container;
     }
     return (
       container.querySelector?.(
         "[data-message-author-role], [data-message-role]",
-      ) || null
+      ) ||
+      container.querySelector?.("[data-conversation-role]") ||
+      null
     );
   }
 
   getRoleElements(container) {
     if (
-      container.matches?.("[data-message-author-role], [data-message-role]")
+      container.matches?.(
+        "[data-message-author-role], [data-message-role], [data-conversation-role]",
+      )
     ) {
       return [container];
     }
-    return Array.from(
+    const legacy = Array.from(
       container.querySelectorAll?.(
         "[data-message-author-role], [data-message-role]",
       ) || [],
+    );
+    if (legacy.length > 0) return legacy;
+    return Array.from(
+      container.querySelectorAll?.("[data-conversation-role]") || [],
     );
   }
 
   getMessageRole(container, roleElement) {
     const roleAttr =
       roleElement?.getAttribute("data-message-author-role") ||
-      roleElement?.getAttribute("data-message-role");
+      roleElement?.getAttribute("data-message-role") ||
+      roleElement?.getAttribute("data-conversation-role");
     if (roleAttr) return roleAttr === "user" ? "User" : "ChatGPT";
 
     const text = container.innerText || "";
@@ -1113,7 +1124,8 @@ export class ChatGPTParser extends ChatParser {
   getContentElement(container, roleElement) {
     const role =
       roleElement?.getAttribute("data-message-author-role") ||
-      roleElement?.getAttribute("data-message-role");
+      roleElement?.getAttribute("data-message-role") ||
+      roleElement?.getAttribute("data-conversation-role");
 
     if (role === "user") {
       const bubble = container.querySelector?.(
@@ -1126,6 +1138,8 @@ export class ChatGPTParser extends ChatParser {
     const selectors = [
       "[data-assistant-markdown]",
       "[data-assistant-markdown-root]",
+      '[data-markdown-text-style="assistant-message"]',
+      "[data-response-body]",
       ".markdown",
       ".prose",
       ".whitespace-pre-wrap",
@@ -1140,10 +1154,17 @@ export class ChatGPTParser extends ChatParser {
 
   getContentElements(container, roleElements) {
     const contentElements = [];
+    const seen = new Set();
 
     roleElements.forEach((roleElement) => {
-      const contentElement = this.getContentElement(roleElement, roleElement);
-      if (contentElement) contentElements.push(contentElement);
+      const searchRoot = roleElement?.hasAttribute?.("data-conversation-role")
+        ? container
+        : roleElement;
+      const contentElement = this.getContentElement(searchRoot, roleElement);
+      if (contentElement && !seen.has(contentElement)) {
+        seen.add(contentElement);
+        contentElements.push(contentElement);
+      }
     });
 
     if (contentElements.length > 0) return contentElements;
@@ -1161,10 +1182,21 @@ export class ChatGPTParser extends ChatParser {
 
   getMessageKey(container, roleElement, role, content) {
     const idElement =
-      roleElement?.closest?.("[data-message-id]") ||
-      container.querySelector?.("[data-message-id]");
-    const messageId = idElement?.getAttribute("data-message-id");
+      roleElement?.closest?.(
+        "[data-message-id], [data-chatgpt-selection-message-id], [data-response-body], [data-accepted-prompt-id]",
+      ) ||
+      container.querySelector?.(
+        "[data-message-id], [data-chatgpt-selection-message-id], [data-response-body], [data-accepted-prompt-id]",
+      );
+    const messageId =
+      idElement?.getAttribute("data-message-id") ||
+      idElement?.getAttribute("data-chatgpt-selection-message-id") ||
+      idElement?.getAttribute("data-response-body") ||
+      idElement?.getAttribute("data-accepted-prompt-id");
     if (messageId) return messageId;
+
+    const transcriptKey = container.getAttribute?.("data-transcript-key");
+    if (transcriptKey) return `${transcriptKey}:${role}`;
 
     const containerId = container.getAttribute?.("id");
     if (containerId) return `${containerId}:${role}`;
@@ -1280,6 +1312,7 @@ export class ChatGPTParser extends ChatParser {
       '[role="slider"]',
       ".AxvpHG_visualizationLayer",
       "[data-message-attribution]",
+      "[data-conversation-role]",
     ];
     const contentParts = contentElements
       .map((contentElement) => {
