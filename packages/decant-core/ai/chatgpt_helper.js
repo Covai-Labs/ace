@@ -125,17 +125,27 @@ if (!window.__chatgptHelperInjected) {
         const seenCursors = new Set();
         const MAX_PAGES = 100;
 
-        for (
-          let page = 0;
-          page < MAX_PAGES && hasPrevious && cursor && !seenCursors.has(cursor);
-          page++
-        ) {
+        for (let page = 0; page < MAX_PAGES && hasPrevious && cursor; page++) {
+          if (!/^[a-zA-Z0-9_-]+$/.test(cursor)) {
+            throw new Error("Invalid pagination cursor");
+          }
+          if (seenCursors.has(cursor)) {
+            throw new Error("Pagination cursor cycle detected");
+          }
           seenCursors.add(cursor);
-          const pageRes = await fetch(
-            `https://chatgpt.com/backend-api/conversations/${convId}/messages?before=${encodeURIComponent(cursor)}&num_turns=10&include_has_versions=true`,
-            { headers },
+          const pageUrl = new URL(
+            `/backend-api/conversations/${encodeURIComponent(convId)}/messages`,
+            "https://chatgpt.com",
           );
-          if (!pageRes.ok) break;
+          pageUrl.searchParams.set("before", cursor);
+          pageUrl.searchParams.set("num_turns", "10");
+          pageUrl.searchParams.set("include_has_versions", "true");
+          const pageRes = await fetch(pageUrl.toString(), { headers });
+          if (!pageRes.ok) {
+            throw new Error(
+              `Paginated conversation request failed: ${pageRes.status}`,
+            );
+          }
           const pageData = await pageRes.json();
           if (
             Array.isArray(pageData.messages) &&
@@ -145,6 +155,9 @@ if (!window.__chatgptHelperInjected) {
           }
           hasPrevious = Boolean(pageData.page_info?.has_previous_page);
           cursor = pageData.page_info?.start_cursor || null;
+        }
+        if (hasPrevious) {
+          throw new Error("Conversation pagination incomplete");
         }
 
         data.messages = allMessages;

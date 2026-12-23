@@ -1154,13 +1154,17 @@ export class ChatGPTParser extends ChatParser {
 
   getContentElements(container, roleElements) {
     const contentElements = [];
+    const seen = new Set();
 
     roleElements.forEach((roleElement) => {
       const searchRoot = roleElement?.hasAttribute?.("data-conversation-role")
         ? container
         : roleElement;
       const contentElement = this.getContentElement(searchRoot, roleElement);
-      if (contentElement) contentElements.push(contentElement);
+      if (contentElement && !seen.has(contentElement)) {
+        seen.add(contentElement);
+        contentElements.push(contentElement);
+      }
     });
 
     if (contentElements.length > 0) return contentElements;
