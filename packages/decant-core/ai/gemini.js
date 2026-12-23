@@ -752,72 +752,174 @@ export class GeminiParser extends ChatParser {
     let out = protectInlineCode(protectFencedCodeBlocks(text));
     let changed = false;
 
-    const stripTag = (str, regex) =>
-      str.replace(regex, () => {
+    const findTagEnd = (input, fromIdx) => {
+      let quote = "";
+      for (let i = fromIdx; i < input.length; i++) {
+        const ch = input[i];
+        if (quote) {
+          if (ch === quote) quote = "";
+        } else if (ch === '"' || ch === "'") {
+          quote = ch;
+        } else if (ch === ">") {
+          return i;
+        }
+      }
+      return -1;
+    };
+
+    const isTagBoundary = (ch) =>
+      ch === ">" ||
+      ch === "/" ||
+      ch === " " ||
+      ch === "\t" ||
+      ch === "\n" ||
+      ch === "\r";
+
+    const findMatchingClose = (input, tagLower, searchFrom) => {
+      const openNeedle = `<${tagLower}`;
+      const closeNeedle = `</${tagLower}`;
+      const lower = input.toLowerCase();
+      let depth = 1;
+      let pos = searchFrom;
+
+      while (pos < input.length) {
+        const nextOpen = lower.indexOf(openNeedle, pos);
+        const nextClose = lower.indexOf(closeNeedle, pos);
+        if (nextClose === -1) return null;
+
+        if (nextOpen !== -1 && nextOpen < nextClose) {
+          const boundaryCh = input[nextOpen + openNeedle.length];
+          if (boundaryCh && isTagBoundary(boundaryCh)) {
+            const endIdx = findTagEnd(input, nextOpen + openNeedle.length);
+            if (endIdx === -1) return null;
+            if (input[endIdx - 1] !== "/") depth++;
+            pos = endIdx + 1;
+            continue;
+          }
+          pos = nextOpen + openNeedle.length;
+          continue;
+        }
+
+        const closeBoundary = input[nextClose + closeNeedle.length];
+        if (closeBoundary && isTagBoundary(closeBoundary)) {
+          const closeEnd = input.indexOf(">", nextClose + closeNeedle.length);
+          if (closeEnd === -1) return null;
+          depth--;
+          if (depth === 0) {
+            return { start: nextClose, end: closeEnd + 1 };
+          }
+          pos = closeEnd + 1;
+          continue;
+        }
+        pos = nextClose + closeNeedle.length;
+      }
+      return null;
+    };
+
+    const replaceXmlElement = (input, tagName, onMatch) => {
+      const tagLower = tagName.toLowerCase();
+      const openNeedle = `<${tagLower}`;
+      const lower = input.toLowerCase();
+      let result = "";
+      let pos = 0;
+
+      while (pos < input.length) {
+        const startIdx = lower.indexOf(openNeedle, pos);
+        if (startIdx === -1) {
+          result += input.slice(pos);
+          break;
+        }
+        const boundaryCh = input[startIdx + openNeedle.length];
+        if (!boundaryCh || !isTagBoundary(boundaryCh)) {
+          result += input.slice(pos, startIdx + openNeedle.length);
+          pos = startIdx + openNeedle.length;
+          continue;
+        }
+
+        const openEnd = findTagEnd(input, startIdx + openNeedle.length);
+        if (openEnd === -1) {
+          result += input.slice(pos);
+          break;
+        }
+
+        result += input.slice(pos, startIdx);
+        const selfClosing = input[openEnd - 1] === "/";
+        const rawAttrs = input.slice(
+          startIdx + openNeedle.length,
+          selfClosing ? openEnd - 1 : openEnd,
+        );
+
+        if (selfClosing) {
+          changed = true;
+          result += onMatch(rawAttrs, "", true);
+          pos = openEnd + 1;
+          continue;
+        }
+
+        const closeInfo = findMatchingClose(input, tagLower, openEnd + 1);
+        if (!closeInfo) {
+          result += input.slice(startIdx, openEnd + 1);
+          pos = openEnd + 1;
+          continue;
+        }
+
         changed = true;
-        return "";
+        const body = input.slice(openEnd + 1, closeInfo.start);
+        result += onMatch(rawAttrs, body, false);
+        pos = closeInfo.end;
+      }
+
+      return result;
+    };
+
+    const convertCallouts = (input) =>
+      replaceXmlElement(input, "Callout", (attrStr, body, selfClosing) => {
+        if (selfClosing) return "";
+        const attrs = parseAttrs(attrStr);
+        const title = (attrs.title || "").trim();
+        const type = (attrs.type || "").trim();
+        const label =
+          title || (type ? type.charAt(0).toUpperCase() + type.slice(1) : "");
+        const trimmedBody = convertCallouts(body).trim();
+        const lines = [];
+        if (label) {
+          lines.push(`> **${label}**`);
+        }
+        if (trimmedBody) {
+          for (const line of trimmedBody.split("\n")) {
+            lines.push(line.trim() === "" ? ">" : `> ${line}`);
+          }
+        }
+        return lines.length > 0 ? `\n\n${lines.join("\n")}\n\n` : "";
       });
 
-    // Static regex literals with quote-aware attribute matching (no dynamic RegExp)
-    out = stripTag(
-      out,
-      /<ElicitationsGroup\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/ElicitationsGroup>/gi,
-    );
-    out = stripTag(out, /<Elicitation\b(?:[^>"']|"[^"]*"|'[^']*')*\/>/gi);
-    out = stripTag(
-      out,
-      /<Elicitation\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/Elicitation>/gi,
-    );
+    // Strip interactive follow-up suggestion tags completely
+    out = replaceXmlElement(out, "ElicitationsGroup", () => "");
+    out = replaceXmlElement(out, "Elicitation", () => "");
 
-    // Convert <Callout> iteratively from innermost outward to handle nested callouts
-    let prevOut;
-    do {
-      prevOut = out;
-      out = out.replace(
-        /<Callout\b((?:[^>"']|"[^"]*"|'[^']*')*)>((?:(?!<Callout\b)[\s\S])*?)<\/Callout>/gi,
-        (_, attrStr, body) => {
-          changed = true;
-          const attrs = parseAttrs(attrStr);
-          const title = (attrs.title || "").trim();
-          const type = (attrs.type || "").trim();
-          const label =
-            title || (type ? type.charAt(0).toUpperCase() + type.slice(1) : "");
-          const trimmedBody = body.trim();
-          const lines = [];
-          if (label) {
-            lines.push(`> **${label}**`);
-          }
-          if (trimmedBody) {
-            for (const line of trimmedBody.split("\n")) {
-              lines.push(line.trim() === "" ? ">" : `> ${line}`);
-            }
-          }
-          return lines.length > 0 ? `\n\n${lines.join("\n")}\n\n` : "";
-        },
-      );
-    } while (out !== prevOut);
-
-    const stepRegex =
-      /<Step\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/Step>/gi;
+    // Convert <Callout> (including nested callouts) to plain Markdown blockquotes
+    out = convertCallouts(out);
 
     // Convert <Steps>/<Step> to numbered level-3 headings
-    out = out.replace(
-      /<Steps\b(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)<\/Steps>/gi,
-      (_, inner) => {
-        changed = true;
-        let stepIndex = 0;
-        const converted = inner.replace(stepRegex, (__, attrStr, body) => {
+    out = replaceXmlElement(out, "Steps", (_, inner, selfClosing) => {
+      if (selfClosing) return "";
+      let stepIndex = 0;
+      const converted = replaceXmlElement(
+        inner,
+        "Step",
+        (attrStr, body, stepSelfClosing) => {
+          if (stepSelfClosing) return "";
           stepIndex += 1;
           return `\n\n${formatStep(parseAttrs(attrStr), body, stepIndex)}\n\n`;
-        });
-        return `\n\n${converted.trim()}\n\n`;
-      },
-    );
+        },
+      );
+      return `\n\n${converted.trim()}\n\n`;
+    });
 
     // Handle any standalone <Step> tags emitted without a <Steps> wrapper
     let looseStepIndex = 0;
-    out = out.replace(stepRegex, (_, attrStr, body) => {
-      changed = true;
+    out = replaceXmlElement(out, "Step", (attrStr, body, selfClosing) => {
+      if (selfClosing) return "";
       looseStepIndex += 1;
       return `\n\n${formatStep(parseAttrs(attrStr), body, looseStepIndex)}\n\n`;
     });
