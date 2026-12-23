@@ -499,3 +499,231 @@ test("GeminiParser extractActivitySources does not leak citations from alternate
     "Citations from inactive draft 1 should not leak into sources",
   );
 });
+
+test("GeminiParser normalizeGeminiXmlTags converts Steps, Callout, and strips Elicitations", () => {
+  const parser = new GeminiParser();
+  const input = [
+    "Intro text.",
+    "",
+    "<Steps>",
+    '<Step subtitle="Preparation" title="Power off the VM">',
+    "Shut down the guest OS cleanly.",
+    "</Step>",
+    '<Step title="Rename the VM">',
+    "Open settings and update the name.",
+    "",
+    '<Callout title="Backup first" type="warning">',
+    "Always create a snapshot.",
+    "",
+    "Do not skip this step.",
+    "</Callout>",
+    "</Step>",
+    "</Steps>",
+    "",
+    '<ElicitationsGroup message="What next?">',
+    '<Elicitation label="Clone VM" query="How do I clone a VM?"/>',
+    '<Elicitation label="Snapshots" query="How do snapshots work?"/>',
+    "</ElicitationsGroup>",
+  ].join("\n");
+
+  const result = parser.normalizeGeminiXmlTags(input);
+
+  assert.equal(
+    result,
+    [
+      "Intro text.",
+      "",
+      "### 1. Power off the VM — *Preparation*",
+      "",
+      "Shut down the guest OS cleanly.",
+      "",
+      "### 2. Rename the VM",
+      "",
+      "Open settings and update the name.",
+      "",
+      "> **Backup first**",
+      "> Always create a snapshot.",
+      ">",
+      "> Do not skip this step.",
+    ].join("\n"),
+  );
+});
+
+test("GeminiParser normalizeGeminiXmlTags handles fallback Callout type and standalone tags", () => {
+  const parser = new GeminiParser();
+  const input = [
+    '<Callout type="note">',
+    "Remember to restart.",
+    "</Callout>",
+    '<Elicitation label="Retry" query="Try again"/>',
+  ].join("\n");
+
+  const result = parser.normalizeGeminiXmlTags(input);
+  assert.equal(result, "> **Note**\n> Remember to restart.");
+});
+
+test("GeminiParser normalizeGeminiXmlTags preserves XML tags inside code blocks", () => {
+  const parser = new GeminiParser();
+  const input = [
+    'Example inline `<Callout title="x">hi</Callout>` stays intact.',
+    "",
+    "```xml",
+    '<Steps><Step title="Keep">Inside code</Step></Steps>',
+    '<ElicitationsGroup><Elicitation label="Stay" query="q"/></ElicitationsGroup>',
+    "```",
+  ].join("\n");
+
+  const result = parser.normalizeGeminiXmlTags(input);
+  assert.equal(result, input);
+});
+
+test("GeminiParser convertApiItemsToMessages normalizes Gemini XML tags in model output", () => {
+  const parser = new GeminiParser();
+  const item = [
+    "turn_xml",
+    ["How do I rename a VM?"],
+    null,
+    [
+      [
+        [
+          "cand_0",
+          [
+            '<Steps><Step subtitle="Step A" title="Stop VM">Power off first.</Step></Steps>\n\n' +
+              '<ElicitationsGroup message="More?"><Elicitation label="Next" query="Next"/></ElicitationsGroup>',
+          ],
+        ],
+      ],
+    ],
+  ];
+
+  const messages = parser.convertApiItemsToMessages([item]);
+  const modelMsg = messages.find((m) => m.role === "Model");
+  assert.ok(modelMsg, "Model message should be present");
+  assert.equal(
+    modelMsg.content,
+    "### 1. Stop VM — *Step A*\n\nPower off first.",
+  );
+});
+
+test("GeminiParser normalizeGeminiXmlTags preserves blockquote prefix for code blocks inside Callout", () => {
+  const parser = new GeminiParser();
+  const input = [
+    '<Callout title="Run this" type="warning">',
+    "```bash",
+    "echo line1",
+    "",
+    "echo line2",
+    "```",
+    "</Callout>",
+  ].join("\n");
+
+  const result = parser.normalizeGeminiXmlTags(input);
+  assert.equal(
+    result,
+    [
+      "> **Run this**",
+      "> ```bash",
+      "> echo line1",
+      ">",
+      "> echo line2",
+      "> ```",
+    ].join("\n"),
+  );
+});
+
+test("GeminiParser normalizeGeminiXmlTags leaves text untouched when no target tags are rewritten", () => {
+  const parser = new GeminiParser();
+  const plain = "Line 1\n\n\nLine 2  ";
+  assert.equal(parser.normalizeGeminiXmlTags(plain), plain);
+
+  const codeOnly = "```xml\n<Callout>hi</Callout>\n```\n\n\nAfter";
+  assert.equal(parser.normalizeGeminiXmlTags(codeOnly), codeOnly);
+});
+
+test("GeminiParser normalizeGeminiXmlTags supports > inside quoted attributes and nested fences", () => {
+  const parser = new GeminiParser();
+  const attrInput = [
+    '<Callout title="Size > 10">Check threshold.</Callout>',
+    '<Steps><Step title="A > B" subtitle="x > y">Compare values.</Step></Steps>',
+  ].join("\n\n");
+
+  assert.equal(
+    parser.normalizeGeminiXmlTags(attrInput),
+    [
+      "> **Size > 10**",
+      "> Check threshold.",
+      "",
+      "### 1. A > B — *x > y*",
+      "",
+      "Compare values.",
+    ].join("\n"),
+  );
+
+  const nestedFence = [
+    "````markdown",
+    "```xml",
+    '<ElicitationsGroup><Elicitation label="Stay" query="q"/></ElicitationsGroup>',
+    '<Callout title="Keep">Inside nested fence</Callout>',
+    "```",
+    "````",
+  ].join("\n");
+
+  assert.equal(parser.normalizeGeminiXmlTags(nestedFence), nestedFence);
+});
+
+test("GeminiParser normalizeGeminiXmlTags handles CRLF fences, inline triple backticks, multi-backtick spans, and nested Callouts", () => {
+  const parser = new GeminiParser();
+
+  // CRLF fenced code block should close properly and allow later tags to normalize
+  const crlfInput =
+    '```bash\r\necho hi\r\n```\r\n\r\n<Callout title="After CRLF">Body</Callout>';
+  const crlfOut = parser.normalizeGeminiXmlTags(crlfInput);
+  assert.match(crlfOut, /> \*\*After CRLF\*\*\n> Body/);
+  assert.doesNotMatch(crlfOut, /<Callout/);
+
+  // Same-line triple-backtick span must not open a fence through EOF
+  const inlineTriple =
+    '```<Callout>stay</Callout>```\n\n<Callout title="Convert">Now</Callout>';
+  assert.equal(
+    parser.normalizeGeminiXmlTags(inlineTriple),
+    "```<Callout>stay</Callout>```\n\n> **Convert**\n> Now",
+  );
+
+  // Nested Callout blocks convert cleanly without leaving raw tags
+  const nestedCallout = [
+    '<Callout title="Outer">',
+    "Outer text.",
+    '<Callout title="Inner" type="note">',
+    "Inner text.",
+    "</Callout>",
+    "</Callout>",
+  ].join("\n");
+  const nestedOut = parser.normalizeGeminiXmlTags(nestedCallout);
+  assert.doesNotMatch(nestedOut, /<\/?Callout/i);
+  assert.match(nestedOut, /> \*\*Outer\*\*/);
+  assert.match(nestedOut, /> > \*\*Inner\*\*/);
+  assert.match(nestedOut, /> > Inner text\./);
+
+  // Multi-backtick inline code span stays intact
+  const multiTick =
+    'Example `` `<Callout>keep</Callout>` `` and <Elicitation label="Drop" query="q"/>';
+  assert.equal(
+    parser.normalizeGeminiXmlTags(multiTick),
+    "Example `` `<Callout>keep</Callout>` `` and",
+  );
+
+  // Turkish U+0130 (İ) must not shift tag match offsets
+  const turkish = 'İ\n<Callout title="Bilgi">Metin</Callout>';
+  assert.equal(
+    parser.normalizeGeminiXmlTags(turkish),
+    "İ\n\n> **Bilgi**\n> Metin",
+  );
+
+  // Unterminated nested opening tag should not abort outer Callout conversion
+  const unterminatedInner =
+    '<Callout title="Outer">Start <Callout title="broken> end</Callout>';
+  assert.match(
+    parser.normalizeGeminiXmlTags(unterminatedInner),
+    /^> \*\*Outer\*\*\n> Start /,
+  );
+});
