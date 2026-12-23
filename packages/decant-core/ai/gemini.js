@@ -752,6 +752,12 @@ export class GeminiParser extends ChatParser {
     let out = protectInlineCode(protectFencedCodeBlocks(text));
     let changed = false;
 
+    // Length-preserving ASCII fold so indices match original input (unlike toLowerCase on U+0130)
+    const asciiFold = (input) =>
+      input.replace(/[A-Z]/g, (ch) =>
+        String.fromCharCode(ch.charCodeAt(0) + 32),
+      );
+
     const findTagEnd = (input, fromIdx) => {
       let quote = "";
       for (let i = fromIdx; i < input.length; i++) {
@@ -775,10 +781,9 @@ export class GeminiParser extends ChatParser {
       ch === "\n" ||
       ch === "\r";
 
-    const findMatchingClose = (input, tagLower, searchFrom) => {
+    const findMatchingClose = (input, lower, tagLower, searchFrom) => {
       const openNeedle = `<${tagLower}`;
       const closeNeedle = `</${tagLower}`;
-      const lower = input.toLowerCase();
       let depth = 1;
       let pos = searchFrom;
 
@@ -791,7 +796,10 @@ export class GeminiParser extends ChatParser {
           const boundaryCh = input[nextOpen + openNeedle.length];
           if (boundaryCh && isTagBoundary(boundaryCh)) {
             const endIdx = findTagEnd(input, nextOpen + openNeedle.length);
-            if (endIdx === -1) return null;
+            if (endIdx === -1) {
+              pos = nextOpen + openNeedle.length;
+              continue;
+            }
             if (input[endIdx - 1] !== "/") depth++;
             pos = endIdx + 1;
             continue;
@@ -819,7 +827,7 @@ export class GeminiParser extends ChatParser {
     const replaceXmlElement = (input, tagName, onMatch) => {
       const tagLower = tagName.toLowerCase();
       const openNeedle = `<${tagLower}`;
-      const lower = input.toLowerCase();
+      const lower = asciiFold(input);
       let result = "";
       let pos = 0;
 
@@ -856,7 +864,12 @@ export class GeminiParser extends ChatParser {
           continue;
         }
 
-        const closeInfo = findMatchingClose(input, tagLower, openEnd + 1);
+        const closeInfo = findMatchingClose(
+          input,
+          lower,
+          tagLower,
+          openEnd + 1,
+        );
         if (!closeInfo) {
           result += input.slice(startIdx, openEnd + 1);
           pos = openEnd + 1;

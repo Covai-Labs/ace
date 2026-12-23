@@ -711,4 +711,19 @@ test("GeminiParser normalizeGeminiXmlTags handles CRLF fences, inline triple bac
     parser.normalizeGeminiXmlTags(multiTick),
     "Example `` `<Callout>keep</Callout>` `` and",
   );
+
+  // Turkish U+0130 (İ) must not shift tag match offsets
+  const turkish = 'İ\n<Callout title="Bilgi">Metin</Callout>';
+  assert.equal(
+    parser.normalizeGeminiXmlTags(turkish),
+    "İ\n\n> **Bilgi**\n> Metin",
+  );
+
+  // Unterminated nested opening tag should not abort outer Callout conversion
+  const unterminatedInner =
+    '<Callout title="Outer">Start <Callout title="broken> end</Callout>';
+  assert.match(
+    parser.normalizeGeminiXmlTags(unterminatedInner),
+    /^> \*\*Outer\*\*\n> Start /,
+  );
 });
