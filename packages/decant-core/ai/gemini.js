@@ -652,7 +652,7 @@ export class GeminiParser extends ChatParser {
       return trimmedBody ? `${heading}\n\n${trimmedBody}` : heading;
     };
 
-    // Protect fenced code blocks (respecting fence length) and inline code spans
+    // Protect fenced code blocks (respecting fence length & CRLF) and inline code spans
     const codePlaceholders = [];
     let counter = 0;
     const makePlaceholder = (content) => {
@@ -672,7 +672,11 @@ export class GeminiParser extends ChatParser {
       for (const line of lines) {
         if (!inFence) {
           const openMatch = line.match(/^[ \t]{0,3}(`{3,}|~{3,})/);
-          if (openMatch) {
+          const isBacktickInline =
+            openMatch &&
+            openMatch[1][0] === "`" &&
+            line.slice(openMatch[0].length).includes("`");
+          if (openMatch && !isBacktickInline) {
             inFence = true;
             fenceChar = openMatch[1][0];
             fenceLen = openMatch[1].length;
@@ -682,7 +686,7 @@ export class GeminiParser extends ChatParser {
           result.push(line);
         } else {
           fenceLines.push(line);
-          const closeMatch = line.match(/^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/);
+          const closeMatch = line.match(/^[ \t]{0,3}(`{3,}|~{3,})[ \t]*\r?$/);
           if (
             closeMatch &&
             closeMatch[1][0] === fenceChar &&
@@ -704,69 +708,101 @@ export class GeminiParser extends ChatParser {
       return result.join("\n");
     };
 
-    let out = protectFencedCodeBlocks(text).replace(/`[^`\n]+?`/g, (match) =>
-      makePlaceholder(match),
-    );
+    const protectInlineCode = (input) => {
+      let result = "";
+      let i = 0;
+      while (i < input.length) {
+        if (input[i] !== "`") {
+          result += input[i++];
+          continue;
+        }
+        let ticks = 0;
+        while (i + ticks < input.length && input[i + ticks] === "`") {
+          ticks++;
+        }
+        const delimiter = "`".repeat(ticks);
+        const lineEnd = input.indexOf("\n", i + ticks);
+        const searchEnd = lineEnd === -1 ? input.length : lineEnd;
+        let closeIdx = -1;
+        let pos = i + ticks;
+        while (pos < searchEnd) {
+          const found = input.indexOf(delimiter, pos);
+          if (found === -1 || found + ticks > searchEnd) break;
+          if (found + ticks < input.length && input[found + ticks] === "`") {
+            let runEnd = found + ticks;
+            while (runEnd < input.length && input[runEnd] === "`") runEnd++;
+            pos = runEnd;
+            continue;
+          }
+          closeIdx = found;
+          break;
+        }
+        if (closeIdx !== -1) {
+          const span = input.slice(i, closeIdx + ticks);
+          result += makePlaceholder(span);
+          i = closeIdx + ticks;
+        } else {
+          result += delimiter;
+          i += ticks;
+        }
+      }
+      return result;
+    };
 
-    // Match opening-tag attributes allowing `>` inside quoted values
-    const ATTR_PART = `(?:[^>"']|"[^"]*"|'[^']*')*`;
+    let out = protectInlineCode(protectFencedCodeBlocks(text));
     let changed = false;
 
-    // Strip interactive follow-up suggestion tags completely
     const stripTag = (str, regex) =>
       str.replace(regex, () => {
         changed = true;
         return "";
       });
 
+    // Static regex literals with quote-aware attribute matching (no dynamic RegExp)
     out = stripTag(
       out,
-      new RegExp(
-        `<ElicitationsGroup\\b${ATTR_PART}>[\\s\\S]*?<\\/ElicitationsGroup>`,
-        "gi",
-      ),
+      /<ElicitationsGroup\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/ElicitationsGroup>/gi,
     );
-    out = stripTag(out, new RegExp(`<Elicitation\\b${ATTR_PART}\\/>`, "gi"));
+    out = stripTag(out, /<Elicitation\b(?:[^>"']|"[^"]*"|'[^']*')*\/>/gi);
     out = stripTag(
       out,
-      new RegExp(
-        `<Elicitation\\b${ATTR_PART}>[\\s\\S]*?<\\/Elicitation>`,
-        "gi",
-      ),
+      /<Elicitation\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/Elicitation>/gi,
     );
 
-    // Convert <Callout> to a plain Markdown blockquote (> **Title**\n> body)
-    out = out.replace(
-      new RegExp(`<Callout\\b(${ATTR_PART})>([\\s\\S]*?)<\\/Callout>`, "gi"),
-      (_, attrStr, body) => {
-        changed = true;
-        const attrs = parseAttrs(attrStr);
-        const title = (attrs.title || "").trim();
-        const type = (attrs.type || "").trim();
-        const label =
-          title || (type ? type.charAt(0).toUpperCase() + type.slice(1) : "");
-        const trimmedBody = body.trim();
-        const lines = [];
-        if (label) {
-          lines.push(`> **${label}**`);
-        }
-        if (trimmedBody) {
-          for (const line of trimmedBody.split("\n")) {
-            lines.push(line.trim() === "" ? ">" : `> ${line}`);
+    // Convert <Callout> iteratively from innermost outward to handle nested callouts
+    let prevOut;
+    do {
+      prevOut = out;
+      out = out.replace(
+        /<Callout\b((?:[^>"']|"[^"]*"|'[^']*')*)>((?:(?!<Callout\b)[\s\S])*?)<\/Callout>/gi,
+        (_, attrStr, body) => {
+          changed = true;
+          const attrs = parseAttrs(attrStr);
+          const title = (attrs.title || "").trim();
+          const type = (attrs.type || "").trim();
+          const label =
+            title || (type ? type.charAt(0).toUpperCase() + type.slice(1) : "");
+          const trimmedBody = body.trim();
+          const lines = [];
+          if (label) {
+            lines.push(`> **${label}**`);
           }
-        }
-        return lines.length > 0 ? `\n\n${lines.join("\n")}\n\n` : "";
-      },
-    );
+          if (trimmedBody) {
+            for (const line of trimmedBody.split("\n")) {
+              lines.push(line.trim() === "" ? ">" : `> ${line}`);
+            }
+          }
+          return lines.length > 0 ? `\n\n${lines.join("\n")}\n\n` : "";
+        },
+      );
+    } while (out !== prevOut);
 
-    const stepRegex = new RegExp(
-      `<Step\\b(${ATTR_PART})>([\\s\\S]*?)<\\/Step>`,
-      "gi",
-    );
+    const stepRegex =
+      /<Step\b((?:[^>"']|"[^"]*"|'[^']*')*)>([\s\S]*?)<\/Step>/gi;
 
     // Convert <Steps>/<Step> to numbered level-3 headings
     out = out.replace(
-      new RegExp(`<Steps\\b${ATTR_PART}>([\\s\\S]*?)<\\/Steps>`, "gi"),
+      /<Steps\b(?:[^>"']|"[^"]*"|'[^']*')*>([\s\S]*?)<\/Steps>/gi,
       (_, inner) => {
         changed = true;
         let stepIndex = 0;
@@ -793,28 +829,29 @@ export class GeminiParser extends ChatParser {
     // Collapse extra blank lines outside code blocks before restoring them
     out = out.replace(/\n{3,}/g, "\n\n").trim();
 
+    // Restore placeholders using plain string indexing, preserving blockquote prefixes
     for (let i = codePlaceholders.length - 1; i >= 0; i--) {
       const { id, content } = codePlaceholders[i];
-      out = out.replace(
-        new RegExp(`^([ \\t]*>[ >]*)?([^\\n]*?)${id}`, "m"),
-        (_, quote, pre) => {
-          const prefix = quote || "";
-          const restored =
-            prefix && content.includes("\n")
-              ? content
-                  .split("\n")
-                  .map((l, idx) =>
-                    idx === 0
-                      ? l
-                      : l.trim() === ""
-                        ? prefix.trimEnd()
-                        : `${prefix}${l}`,
-                  )
-                  .join("\n")
-              : content;
-          return `${prefix}${pre}${restored}`;
-        },
-      );
+      const idx = out.indexOf(id);
+      if (idx === -1) continue;
+      const lineStart = out.lastIndexOf("\n", idx - 1) + 1;
+      const before = out.slice(lineStart, idx);
+      const quoteMatch = before.match(/^([ \t]*>[ >]*)/);
+      const prefix = quoteMatch ? quoteMatch[1] : "";
+      const restored =
+        prefix && content.includes("\n")
+          ? content
+              .split("\n")
+              .map((l, lineIdx) =>
+                lineIdx === 0
+                  ? l
+                  : l.trim() === ""
+                    ? prefix.trimEnd()
+                    : `${prefix}${l}`,
+              )
+              .join("\n")
+          : content;
+      out = out.slice(0, idx) + restored + out.slice(idx + id.length);
     }
 
     return out;

@@ -670,3 +670,45 @@ test("GeminiParser normalizeGeminiXmlTags supports > inside quoted attributes an
 
   assert.equal(parser.normalizeGeminiXmlTags(nestedFence), nestedFence);
 });
+
+test("GeminiParser normalizeGeminiXmlTags handles CRLF fences, inline triple backticks, multi-backtick spans, and nested Callouts", () => {
+  const parser = new GeminiParser();
+
+  // CRLF fenced code block should close properly and allow later tags to normalize
+  const crlfInput =
+    '```bash\r\necho hi\r\n```\r\n\r\n<Callout title="After CRLF">Body</Callout>';
+  const crlfOut = parser.normalizeGeminiXmlTags(crlfInput);
+  assert.match(crlfOut, /> \*\*After CRLF\*\*\n> Body/);
+  assert.doesNotMatch(crlfOut, /<Callout/);
+
+  // Same-line triple-backtick span must not open a fence through EOF
+  const inlineTriple =
+    '```<Callout>stay</Callout>```\n\n<Callout title="Convert">Now</Callout>';
+  assert.equal(
+    parser.normalizeGeminiXmlTags(inlineTriple),
+    "```<Callout>stay</Callout>```\n\n> **Convert**\n> Now",
+  );
+
+  // Nested Callout blocks convert cleanly without leaving raw tags
+  const nestedCallout = [
+    '<Callout title="Outer">',
+    "Outer text.",
+    '<Callout title="Inner" type="note">',
+    "Inner text.",
+    "</Callout>",
+    "</Callout>",
+  ].join("\n");
+  const nestedOut = parser.normalizeGeminiXmlTags(nestedCallout);
+  assert.doesNotMatch(nestedOut, /<\/?Callout/i);
+  assert.match(nestedOut, /> \*\*Outer\*\*/);
+  assert.match(nestedOut, /> > \*\*Inner\*\*/);
+  assert.match(nestedOut, /> > Inner text\./);
+
+  // Multi-backtick inline code span stays intact
+  const multiTick =
+    'Example `` `<Callout>keep</Callout>` `` and <Elicitation label="Drop" query="q"/>';
+  assert.equal(
+    parser.normalizeGeminiXmlTags(multiTick),
+    "Example `` `<Callout>keep</Callout>` `` and",
+  );
+});
