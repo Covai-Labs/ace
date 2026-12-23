@@ -628,18 +628,18 @@ export class GeminiParser extends ChatParser {
     }
 
     const parseAttrs = (attrString = "") => {
-      const attrs = {};
+      const attrs = new Map();
       const attrRegex = /([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
       let match;
       while ((match = attrRegex.exec(attrString)) !== null) {
-        attrs[match[1].toLowerCase()] = match[2] ?? match[3] ?? "";
+        attrs.set(match[1].toLowerCase(), match[2] ?? match[3] ?? "");
       }
       return attrs;
     };
 
     const formatStep = (attrs, body, index) => {
-      const title = (attrs.title || "").trim();
-      const subtitle = (attrs.subtitle || "").trim();
+      const title = (attrs.get("title") || "").trim();
+      const subtitle = (attrs.get("subtitle") || "").trim();
       let heading = `### ${index}.`;
       if (title && subtitle) {
         heading = `### ${index}. ${title} — *${subtitle}*`;
@@ -666,14 +666,14 @@ export class GeminiParser extends ChatParser {
       while (
         start < 3 &&
         start < line.length &&
-        (line[start] === " " || line[start] === "\t")
+        (line.charAt(start) === " " || line.charAt(start) === "\t")
       ) {
         start++;
       }
-      const ch = line[start];
+      const ch = line.charAt(start);
       if (ch !== "`" && ch !== "~") return null;
       let len = 0;
-      while (start + len < line.length && line[start + len] === ch) {
+      while (start + len < line.length && line.charAt(start + len) === ch) {
         len++;
       }
       if (len < 3) return null;
@@ -729,12 +729,12 @@ export class GeminiParser extends ChatParser {
       let result = "";
       let i = 0;
       while (i < input.length) {
-        if (input[i] !== "`") {
-          result += input[i++];
+        if (input.charAt(i) !== "`") {
+          result += input.charAt(i++);
           continue;
         }
         let ticks = 0;
-        while (i + ticks < input.length && input[i + ticks] === "`") {
+        while (i + ticks < input.length && input.charAt(i + ticks) === "`") {
           ticks++;
         }
         const delimiter = "`".repeat(ticks);
@@ -745,9 +745,14 @@ export class GeminiParser extends ChatParser {
         while (pos < searchEnd) {
           const found = input.indexOf(delimiter, pos);
           if (found === -1 || found + ticks > searchEnd) break;
-          if (found + ticks < input.length && input[found + ticks] === "`") {
+          if (
+            found + ticks < input.length &&
+            input.charAt(found + ticks) === "`"
+          ) {
             let runEnd = found + ticks;
-            while (runEnd < input.length && input[runEnd] === "`") runEnd++;
+            while (runEnd < input.length && input.charAt(runEnd) === "`") {
+              runEnd++;
+            }
             pos = runEnd;
             continue;
           }
@@ -778,7 +783,7 @@ export class GeminiParser extends ChatParser {
     const findTagEnd = (input, fromIdx) => {
       let quote = "";
       for (let i = fromIdx; i < input.length; i++) {
-        const ch = input[i];
+        const ch = input.charAt(i);
         if (quote) {
           if (ch === quote) quote = "";
         } else if (ch === '"' || ch === "'") {
@@ -810,14 +815,14 @@ export class GeminiParser extends ChatParser {
         if (nextClose === -1) return null;
 
         if (nextOpen !== -1 && nextOpen < nextClose) {
-          const boundaryCh = input[nextOpen + openNeedle.length];
+          const boundaryCh = input.charAt(nextOpen + openNeedle.length);
           if (boundaryCh && isTagBoundary(boundaryCh)) {
             const endIdx = findTagEnd(input, nextOpen + openNeedle.length);
             if (endIdx === -1) {
               pos = nextOpen + openNeedle.length;
               continue;
             }
-            if (input[endIdx - 1] !== "/") depth++;
+            if (input.charAt(endIdx - 1) !== "/") depth++;
             pos = endIdx + 1;
             continue;
           }
@@ -825,7 +830,7 @@ export class GeminiParser extends ChatParser {
           continue;
         }
 
-        const closeBoundary = input[nextClose + closeNeedle.length];
+        const closeBoundary = input.charAt(nextClose + closeNeedle.length);
         if (closeBoundary && isTagBoundary(closeBoundary)) {
           const closeEnd = input.indexOf(">", nextClose + closeNeedle.length);
           if (closeEnd === -1) return null;
@@ -854,7 +859,7 @@ export class GeminiParser extends ChatParser {
           result += input.slice(pos);
           break;
         }
-        const boundaryCh = input[startIdx + openNeedle.length];
+        const boundaryCh = input.charAt(startIdx + openNeedle.length);
         if (!boundaryCh || !isTagBoundary(boundaryCh)) {
           result += input.slice(pos, startIdx + openNeedle.length);
           pos = startIdx + openNeedle.length;
@@ -868,7 +873,7 @@ export class GeminiParser extends ChatParser {
         }
 
         result += input.slice(pos, startIdx);
-        const selfClosing = input[openEnd - 1] === "/";
+        const selfClosing = input.charAt(openEnd - 1) === "/";
         const rawAttrs = input.slice(
           startIdx + openNeedle.length,
           selfClosing ? openEnd - 1 : openEnd,
@@ -906,8 +911,8 @@ export class GeminiParser extends ChatParser {
       replaceXmlElement(input, "Callout", (attrStr, body, selfClosing) => {
         if (selfClosing) return "";
         const attrs = parseAttrs(attrStr);
-        const title = (attrs.title || "").trim();
-        const type = (attrs.type || "").trim();
+        const title = (attrs.get("title") || "").trim();
+        const type = (attrs.get("type") || "").trim();
         const label =
           title || (type ? type.charAt(0).toUpperCase() + type.slice(1) : "");
         const trimmedBody = convertCallouts(body).trim();
@@ -963,11 +968,17 @@ export class GeminiParser extends ChatParser {
 
     const getBlockquotePrefix = (before) => {
       let i = 0;
-      while (i < before.length && (before[i] === " " || before[i] === "\t")) {
+      while (
+        i < before.length &&
+        (before.charAt(i) === " " || before.charAt(i) === "\t")
+      ) {
         i++;
       }
-      if (before[i] !== ">") return "";
-      while (i < before.length && (before[i] === ">" || before[i] === " ")) {
+      if (before.charAt(i) !== ">") return "";
+      while (
+        i < before.length &&
+        (before.charAt(i) === ">" || before.charAt(i) === " ")
+      ) {
         i++;
       }
       return before.slice(0, i);
@@ -975,7 +986,7 @@ export class GeminiParser extends ChatParser {
 
     // Restore placeholders using plain string indexing, preserving blockquote prefixes
     for (let i = codePlaceholders.length - 1; i >= 0; i--) {
-      const { id, content } = codePlaceholders[i];
+      const { id, content } = codePlaceholders.at(i);
       const idx = out.indexOf(id);
       if (idx === -1) continue;
       const lineStart = out.lastIndexOf("\n", idx - 1) + 1;
