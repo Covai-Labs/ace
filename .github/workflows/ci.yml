@@ -44,7 +44,7 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Check bot approval gate
-        if: needs.bot-gate.result == 'failure' || needs.bot-gate.result == 'cancelled'
+        if: ${{ always() && (needs.bot-gate.result == 'failure' || needs.bot-gate.result == 'cancelled') }}
         run: |
           echo "::error::Bot PR approval gate did not succeed (result: ${{ needs.bot-gate.result }})."
           exit 1
