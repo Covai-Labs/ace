@@ -604,3 +604,69 @@ test("GeminiParser convertApiItemsToMessages normalizes Gemini XML tags in model
     "### 1. Stop VM — *Step A*\n\nPower off first.",
   );
 });
+
+test("GeminiParser normalizeGeminiXmlTags preserves blockquote prefix for code blocks inside Callout", () => {
+  const parser = new GeminiParser();
+  const input = [
+    '<Callout title="Run this" type="warning">',
+    "```bash",
+    "echo line1",
+    "",
+    "echo line2",
+    "```",
+    "</Callout>",
+  ].join("\n");
+
+  const result = parser.normalizeGeminiXmlTags(input);
+  assert.equal(
+    result,
+    [
+      "> **Run this**",
+      "> ```bash",
+      "> echo line1",
+      ">",
+      "> echo line2",
+      "> ```",
+    ].join("\n"),
+  );
+});
+
+test("GeminiParser normalizeGeminiXmlTags leaves text untouched when no target tags are rewritten", () => {
+  const parser = new GeminiParser();
+  const plain = "Line 1\n\n\nLine 2  ";
+  assert.equal(parser.normalizeGeminiXmlTags(plain), plain);
+
+  const codeOnly = "```xml\n<Callout>hi</Callout>\n```\n\n\nAfter";
+  assert.equal(parser.normalizeGeminiXmlTags(codeOnly), codeOnly);
+});
+
+test("GeminiParser normalizeGeminiXmlTags supports > inside quoted attributes and nested fences", () => {
+  const parser = new GeminiParser();
+  const attrInput = [
+    '<Callout title="Size > 10">Check threshold.</Callout>',
+    '<Steps><Step title="A > B" subtitle="x > y">Compare values.</Step></Steps>',
+  ].join("\n\n");
+
+  assert.equal(
+    parser.normalizeGeminiXmlTags(attrInput),
+    [
+      "> **Size > 10**",
+      "> Check threshold.",
+      "",
+      "### 1. A > B — *x > y*",
+      "",
+      "Compare values.",
+    ].join("\n"),
+  );
+
+  const nestedFence = [
+    "````markdown",
+    "```xml",
+    '<ElicitationsGroup><Elicitation label="Stay" query="q"/></ElicitationsGroup>',
+    '<Callout title="Keep">Inside nested fence</Callout>',
+    "```",
+    "````",
+  ].join("\n");
+
+  assert.equal(parser.normalizeGeminiXmlTags(nestedFence), nestedFence);
+});
