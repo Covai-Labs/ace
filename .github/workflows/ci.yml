@@ -20,9 +20,35 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
 
 jobs:
+  # Pause CI on [bot] PRs and Release Please PRs (which open under a PAT user,
+  # so match their branch prefix too) until a reviewer approves the
+  # `bot-pr-approval` GitHub Environment. Human PRs and pushes skip this gate.
+  bot-gate:
+    name: Bot PR approval gate
+    if: >-
+      github.event_name == 'pull_request' &&
+      (
+        endsWith(github.event.pull_request.user.login, '[bot]') ||
+        startsWith(github.event.pull_request.head.ref, 'release-please--')
+      )
+    runs-on: ubuntu-latest
+    environment: bot-pr-approval
+    steps:
+      - name: Approved
+        run: |
+          echo "Approved bot or release-please PR #${{ github.event.pull_request.number }}"
+
   test-and-build:
+    needs: [bot-gate]
+    if: ${{ !cancelled() || needs.bot-gate.result == 'failure' || needs.bot-gate.result == 'cancelled' }}
     runs-on: ubuntu-26.04
     steps:
+      - name: Check bot approval gate
+        if: ${{ always() && (needs.bot-gate.result == 'failure' || needs.bot-gate.result == 'cancelled') }}
+        run: |
+          echo "::error::Bot PR approval gate did not succeed (result: ${{ needs.bot-gate.result }})."
+          exit 1
+
       - uses: actions/checkout@v7
 
       - name: Setup Node.js
