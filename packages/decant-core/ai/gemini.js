@@ -468,7 +468,7 @@ export class GeminiParser extends ChatParser {
       }
       const researchExtras = this.extractDeepResearchExtras(item);
       const combined = [modelText, researchExtras]
-        .map((t) => this.stripChipPlaceholders(t))
+        .map((t) => this.stripChipPlaceholders(this.normalizeGeminiXmlTags(t)))
         .filter((t) => t && t.trim())
         .join("\n\n");
       if (combined.trim()) {
@@ -614,6 +614,113 @@ export class GeminiParser extends ChatParser {
       .map((line) => line.replace(chipPatternGlobal, ""))
       .join("\n")
       .replace(/\n{3,}/g, "\n\n");
+  }
+
+  // Convert Gemini internal rich-UI XML tags (<Steps>, <Step>, <Callout>)
+  // into universal Markdown and strip interactive follow-up tags
+  // (<ElicitationsGroup>, <Elicitation>), while leaving code blocks intact.
+  normalizeGeminiXmlTags(text) {
+    if (typeof text !== "string" || !text) return text;
+
+    const parseAttrs = (attrString = "") => {
+      const attrs = {};
+      const attrRegex = /([a-zA-Z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+      let match;
+      while ((match = attrRegex.exec(attrString)) !== null) {
+        attrs[match[1].toLowerCase()] = match[2] ?? match[3] ?? "";
+      }
+      return attrs;
+    };
+
+    const formatStep = (attrs, body, index) => {
+      const title = (attrs.title || "").trim();
+      const subtitle = (attrs.subtitle || "").trim();
+      let heading = `### ${index}.`;
+      if (title && subtitle) {
+        heading = `### ${index}. ${title} — *${subtitle}*`;
+      } else if (title) {
+        heading = `### ${index}. ${title}`;
+      } else if (subtitle) {
+        heading = `### ${index}. *${subtitle}*`;
+      }
+      const trimmedBody = body.trim();
+      return trimmedBody ? `${heading}\n\n${trimmedBody}` : heading;
+    };
+
+    const codePlaceholders = [];
+    let counter = 0;
+    let out = text.replace(
+      /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+?`)/g,
+      (match) => {
+        const id = `@@ACE_XML_CODE_${counter++}@@`;
+        codePlaceholders.push({ id, content: match });
+        return id;
+      },
+    );
+
+    // Strip interactive follow-up suggestion tags completely
+    out = out.replace(
+      /<ElicitationsGroup\b[^>]*>[\s\S]*?<\/ElicitationsGroup>/gi,
+      "",
+    );
+    out = out.replace(/<Elicitation\b[^>]*\/>/gi, "");
+    out = out.replace(/<Elicitation\b[^>]*>[\s\S]*?<\/Elicitation>/gi, "");
+
+    // Convert <Callout> to a plain Markdown blockquote (> **Title**\n> body)
+    out = out.replace(
+      /<Callout\b([^>]*)>([\s\S]*?)<\/Callout>/gi,
+      (_, attrStr, body) => {
+        const attrs = parseAttrs(attrStr);
+        const title = (attrs.title || "").trim();
+        const type = (attrs.type || "").trim();
+        const label =
+          title || (type ? type.charAt(0).toUpperCase() + type.slice(1) : "");
+        const trimmedBody = body.trim();
+        const lines = [];
+        if (label) {
+          lines.push(`> **${label}**`);
+        }
+        if (trimmedBody) {
+          for (const line of trimmedBody.split("\n")) {
+            lines.push(line.trim() === "" ? ">" : `> ${line}`);
+          }
+        }
+        return lines.length > 0 ? `\n\n${lines.join("\n")}\n\n` : "";
+      },
+    );
+
+    // Convert <Steps>/<Step> to numbered level-3 headings
+    out = out.replace(/<Steps\b[^>]*>([\s\S]*?)<\/Steps>/gi, (_, inner) => {
+      let stepIndex = 0;
+      const converted = inner.replace(
+        /<Step\b([^>]*)>([\s\S]*?)<\/Step>/gi,
+        (__, attrStr, body) => {
+          stepIndex += 1;
+          return `\n\n${formatStep(parseAttrs(attrStr), body, stepIndex)}\n\n`;
+        },
+      );
+      return `\n\n${converted.trim()}\n\n`;
+    });
+
+    // Handle any standalone <Step> tags emitted without a <Steps> wrapper
+    let looseStepIndex = 0;
+    out = out.replace(
+      /<Step\b([^>]*)>([\s\S]*?)<\/Step>/gi,
+      (_, attrStr, body) => {
+        looseStepIndex += 1;
+        return `\n\n${formatStep(parseAttrs(attrStr), body, looseStepIndex)}\n\n`;
+      },
+    );
+
+    // Collapse extra blank lines outside code blocks before restoring them
+    out = out.replace(/\n{3,}/g, "\n\n").trim();
+
+    for (let i = codePlaceholders.length - 1; i >= 0; i--) {
+      const { id, content } = codePlaceholders[i];
+      out = out.replace(id, () => content);
+    }
+
+    return out;
   }
 
   getApiCandidates(item) {

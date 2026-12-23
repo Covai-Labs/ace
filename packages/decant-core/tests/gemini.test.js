@@ -499,3 +499,108 @@ test("GeminiParser extractActivitySources does not leak citations from alternate
     "Citations from inactive draft 1 should not leak into sources",
   );
 });
+
+test("GeminiParser normalizeGeminiXmlTags converts Steps, Callout, and strips Elicitations", () => {
+  const parser = new GeminiParser();
+  const input = [
+    "Intro text.",
+    "",
+    "<Steps>",
+    '<Step subtitle="Preparation" title="Power off the VM">',
+    "Shut down the guest OS cleanly.",
+    "</Step>",
+    '<Step title="Rename the VM">',
+    "Open settings and update the name.",
+    "",
+    '<Callout title="Backup first" type="warning">',
+    "Always create a snapshot.",
+    "",
+    "Do not skip this step.",
+    "</Callout>",
+    "</Step>",
+    "</Steps>",
+    "",
+    '<ElicitationsGroup message="What next?">',
+    '<Elicitation label="Clone VM" query="How do I clone a VM?"/>',
+    '<Elicitation label="Snapshots" query="How do snapshots work?"/>',
+    "</ElicitationsGroup>",
+  ].join("\n");
+
+  const result = parser.normalizeGeminiXmlTags(input);
+
+  assert.equal(
+    result,
+    [
+      "Intro text.",
+      "",
+      "### 1. Power off the VM — *Preparation*",
+      "",
+      "Shut down the guest OS cleanly.",
+      "",
+      "### 2. Rename the VM",
+      "",
+      "Open settings and update the name.",
+      "",
+      "> **Backup first**",
+      "> Always create a snapshot.",
+      ">",
+      "> Do not skip this step.",
+    ].join("\n"),
+  );
+});
+
+test("GeminiParser normalizeGeminiXmlTags handles fallback Callout type and standalone tags", () => {
+  const parser = new GeminiParser();
+  const input = [
+    '<Callout type="note">',
+    "Remember to restart.",
+    "</Callout>",
+    '<Elicitation label="Retry" query="Try again"/>',
+  ].join("\n");
+
+  const result = parser.normalizeGeminiXmlTags(input);
+  assert.equal(result, "> **Note**\n> Remember to restart.");
+});
+
+test("GeminiParser normalizeGeminiXmlTags preserves XML tags inside code blocks", () => {
+  const parser = new GeminiParser();
+  const input = [
+    'Example inline `<Callout title="x">hi</Callout>` stays intact.',
+    "",
+    "```xml",
+    '<Steps><Step title="Keep">Inside code</Step></Steps>',
+    '<ElicitationsGroup><Elicitation label="Stay" query="q"/></ElicitationsGroup>',
+    "```",
+  ].join("\n");
+
+  const result = parser.normalizeGeminiXmlTags(input);
+  assert.equal(result, input);
+});
+
+test("GeminiParser convertApiItemsToMessages normalizes Gemini XML tags in model output", () => {
+  const parser = new GeminiParser();
+  const item = [
+    "turn_xml",
+    ["How do I rename a VM?"],
+    null,
+    [
+      [
+        [
+          "cand_0",
+          [
+            '<Steps><Step subtitle="Step A" title="Stop VM">Power off first.</Step></Steps>\n\n' +
+              '<ElicitationsGroup message="More?"><Elicitation label="Next" query="Next"/></ElicitationsGroup>',
+          ],
+        ],
+      ],
+    ],
+  ];
+
+  const messages = parser.convertApiItemsToMessages([item]);
+  const modelMsg = messages.find((m) => m.role === "Model");
+  assert.ok(modelMsg, "Model message should be present");
+  assert.equal(
+    modelMsg.content,
+    "### 1. Stop VM — *Step A*\n\nPower off first.",
+  );
+});
