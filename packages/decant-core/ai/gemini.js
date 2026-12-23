@@ -661,6 +661,25 @@ export class GeminiParser extends ChatParser {
       return id;
     };
 
+    const parseFenceLine = (line) => {
+      let start = 0;
+      while (
+        start < 3 &&
+        start < line.length &&
+        (line[start] === " " || line[start] === "\t")
+      ) {
+        start++;
+      }
+      const ch = line[start];
+      if (ch !== "`" && ch !== "~") return null;
+      let len = 0;
+      while (start + len < line.length && line[start + len] === ch) {
+        len++;
+      }
+      if (len < 3) return null;
+      return { char: ch, len, rest: line.slice(start + len) };
+    };
+
     const protectFencedCodeBlocks = (input) => {
       const lines = input.split("\n");
       const result = [];
@@ -670,27 +689,25 @@ export class GeminiParser extends ChatParser {
       let fenceLines = [];
 
       for (const line of lines) {
+        const fence = parseFenceLine(line);
         if (!inFence) {
-          const openMatch = line.match(/^[ \t]{0,3}(`{3,}|~{3,})/);
           const isBacktickInline =
-            openMatch &&
-            openMatch[1][0] === "`" &&
-            line.slice(openMatch[0].length).includes("`");
-          if (openMatch && !isBacktickInline) {
+            fence && fence.char === "`" && fence.rest.includes("`");
+          if (fence && !isBacktickInline) {
             inFence = true;
-            fenceChar = openMatch[1][0];
-            fenceLen = openMatch[1].length;
+            fenceChar = fence.char;
+            fenceLen = fence.len;
             fenceLines = [line];
             continue;
           }
           result.push(line);
         } else {
           fenceLines.push(line);
-          const closeMatch = line.match(/^[ \t]{0,3}(`{3,}|~{3,})[ \t]*\r?$/);
           if (
-            closeMatch &&
-            closeMatch[1][0] === fenceChar &&
-            closeMatch[1].length >= fenceLen
+            fence &&
+            fence.char === fenceChar &&
+            fence.len >= fenceLen &&
+            fence.rest.trim() === ""
           ) {
             result.push(makePlaceholder(fenceLines.join("\n")));
             inFence = false;
@@ -944,6 +961,18 @@ export class GeminiParser extends ChatParser {
     // Collapse extra blank lines outside code blocks before restoring them
     out = out.replace(/\n{3,}/g, "\n\n").trim();
 
+    const getBlockquotePrefix = (before) => {
+      let i = 0;
+      while (i < before.length && (before[i] === " " || before[i] === "\t")) {
+        i++;
+      }
+      if (before[i] !== ">") return "";
+      while (i < before.length && (before[i] === ">" || before[i] === " ")) {
+        i++;
+      }
+      return before.slice(0, i);
+    };
+
     // Restore placeholders using plain string indexing, preserving blockquote prefixes
     for (let i = codePlaceholders.length - 1; i >= 0; i--) {
       const { id, content } = codePlaceholders[i];
@@ -951,8 +980,7 @@ export class GeminiParser extends ChatParser {
       if (idx === -1) continue;
       const lineStart = out.lastIndexOf("\n", idx - 1) + 1;
       const before = out.slice(lineStart, idx);
-      const quoteMatch = before.match(/^([ \t]*>[ >]*)/);
-      const prefix = quoteMatch ? quoteMatch[1] : "";
+      const prefix = getBlockquotePrefix(before);
       const restored =
         prefix && content.includes("\n")
           ? content
