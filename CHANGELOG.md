@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.32.0](https://github.com/Covai-Labs/ace/compare/v1.31.0...v1.32.0) (2026-12-25)
+
+
+### Features
+
+* **chatgpt:** support Dec 2026 DOM and paginated API ([#290](https://github.com/Covai-Labs/ace/issues/290)) ([118eb0c](https://github.com/Covai-Labs/ace/commit/118eb0c8fe873010324ad21d94cf764ec58b043b))
+
+
+### Bug Fixes
+
+* **gemini:** normalize Steps, Callout, and Elicitations XML tags in API exports ([#293](https://github.com/Covai-Labs/ace/issues/293)) ([a4350fc](https://github.com/Covai-Labs/ace/commit/a4350fca65db2eb199830baf67001d820559e628))
+
 ## [1.31.0](https://github.com/Covai-Labs/ace/compare/v1.30.1...v1.31.0) (2026-12-21)
 
 
