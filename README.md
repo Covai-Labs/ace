@@ -85,8 +85,6 @@ Preview chats in **Dark, Light, or Solarized** themes. Uncheck messages you don'
 
 Many exporters send your chats to their cloud servers. ACE processes and exports everything **locally inside your browser**. Zero chat uploads, zero usage telemetry, zero accounts, and zero subscriptions.
 
-_External links:_ On **install**, ACE opens a static getting-started page (`ace.covai.org/welcome.html`). On **uninstall**, the browser opens an optional feedback page (`ace.covai.org/uninstall-feedback.html?v=<version>`). No conversations, usage data, or personal information are ever collected or sent during normal use.
-
 ---
 
 <a id="supported-platforms"></a>
@@ -151,7 +149,7 @@ Gemini   ──►  [ Export + Inject ]  ──►  DeepSeek  (or any supported 
 _Click any section below to expand permissions, manual installation, or developer architecture:_
 
 <details>
-<summary><b>Why Does ACE Need Browser Permissions? (100% Offline Guarantee)</b></summary>
+<summary><b>Why Does ACE Need Browser Permissions? (100% Local Processing)</b></summary>
 <br>
 
 Most AI exporters and extensions send your chat history or API calls to third-party backend servers. **AI Chat Exporter is 100% local:**
@@ -171,7 +169,9 @@ Most AI exporters and extensions send your chat history or API calls to third-pa
 | `downloads`                       | Save generated `.md`, `.json`, `.doc`, `.html`, or `.png` files locally to your machine   |
 | `host_permissions` (`<all_urls>`) | Extract web articles and detect embedded chat frames (e.g., Copilot in Microsoft 365)     |
 
-Zero external analytics endpoints. Zero remote dependencies. Zero outbound network fetches. Audit it yourself: [`wxt.config.ts`](wxt.config.ts).
+Zero external analytics endpoints. Zero remote dependencies. Zero outbound background requests. Audit it yourself: [`wxt.config.ts`](wxt.config.ts).
+
+_External links:_ On **install**, ACE opens a static getting-started page (`ace.covai.org/welcome.html`). On **uninstall**, the browser opens an optional feedback page (`ace.covai.org/uninstall-feedback.html?v=<version>`). No conversations, usage data, or personal information are ever collected or sent during normal use.
 
 </details>
 
