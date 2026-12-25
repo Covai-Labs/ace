@@ -81,9 +81,11 @@ Exports clean Markdown, PDF, or Word docs with intact code blocks, tables, and *
 
 Preview chats in **Dark, Light, or Solarized** themes. Uncheck messages you don't need, and export a crisp **PNG image** or print-ready **PDF** with complete syntax highlighting.
 
-### 100% Offline in Your Browser
+### 100% Local in Your Browser
 
-Many exporters secretly send your chats to their cloud servers. ACE runs **entirely inside your browser**. Zero servers, zero telemetry, zero accounts, and zero subscriptions.
+Many exporters send your chats to their cloud servers. ACE processes and exports everything **locally inside your browser**. Zero chat uploads, zero usage telemetry, zero accounts, and zero subscriptions.
+
+_External links:_ On **install**, ACE opens a static getting-started page (`ace.covai.org/welcome.html`). On **uninstall**, the browser opens an optional feedback page (`ace.covai.org/uninstall-feedback.html?v=<version>`). No conversations, usage data, or personal information are ever collected or sent during normal use.
 
 ---
 
@@ -251,7 +253,7 @@ You can contribute translations directly in your browser without writing code or
 
 ## Back Independent Development
 
-AI Chat Exporter is developed and maintained by an independent solo developer. Unlike cloud scrapers, the extension and its chat processing run 100% locally in your browser with zero tracking, telemetry, or remote servers.
+AI Chat Exporter is developed and maintained by an independent solo developer. Unlike cloud scrapers, the extension and its chat processing run 100% locally in your browser with zero tracking, telemetry, or chat uploads.
 
 Because AI platforms constantly push layout updates that break DOM extraction, keeping parsers working requires continuous maintenance and rapid patching. If ACE saves you time in your daily workflow, consider [sponsoring on GitHub](https://github.com/sponsors/deadrat-in) to help keep this project alive and actively maintained.
 
