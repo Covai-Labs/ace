@@ -214,13 +214,14 @@ export default defineBackground(() => {
     });
   }
 
-  if (typeof chrome !== 'undefined' && chrome.runtime?.onInstalled) {
-    registerWelcomePageHandler(chrome.runtime, chrome.tabs);
-    chrome.runtime.onInstalled.addListener(async (details) => {
+  const extensionApi = globalThis.chrome;
+  if (extensionApi?.runtime?.onInstalled) {
+    registerWelcomePageHandler(extensionApi.runtime, extensionApi.tabs);
+    extensionApi.runtime.onInstalled.addListener(async (details) => {
       console.log('AI Chat Exporter installed/updated:', details?.reason);
 
       try {
-        await chrome.storage.sync.remove('launchMode');
+        await extensionApi.storage.sync.remove('launchMode');
       } catch (e) {
         console.warn('[AI Exporter Background] Failed to remove obsolete launchMode setting:', e);
       }

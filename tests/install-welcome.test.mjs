@@ -42,7 +42,10 @@ test('the welcome page opens on install but not on update', async () => {
     new URL('../entrypoints/background.js', import.meta.url),
     'utf8',
   );
-  assert.match(background, /registerWelcomePageHandler\(chrome\.runtime, chrome\.tabs\)/);
+  assert.match(
+    background,
+    /registerWelcomePageHandler\(extensionApi\.runtime, extensionApi\.tabs\)/,
+  );
 });
 
 test('the bundled welcome page has no remotely loaded assets', async () => {
