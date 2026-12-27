@@ -141,7 +141,8 @@ export default defineConfig({
       permissions.push('sidePanel');
     }
 
-    const optionalPermissions = ['downloads', 'clipboardWrite'];
+    // Safari has no downloads API
+    const optionalPermissions = isSafari ? ['clipboardWrite'] : ['downloads', 'clipboardWrite'];
 
     const hostPermissions = ['<all_urls>'];
 
@@ -232,6 +233,14 @@ export default defineConfig({
       ],
     };
 
+    if (isSafari) {
+      delete baseManifest.commands.open_sidepanel;
+      baseManifest.browser_specific_settings = {
+        safari: {
+          strict_min_version: '16.4',
+        },
+      };
+    }
     if (!isFirefox && !isSafari) {
       baseManifest.side_panel = {
         default_path: 'entrypoints/sidepanel/index.html',

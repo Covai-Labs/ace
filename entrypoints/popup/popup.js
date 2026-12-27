@@ -13,6 +13,7 @@ import {
   shouldShowUnsupportedWarning,
   buildPlatformSupportIssueUrl,
 } from '../../content/utils/feedback.js';
+import { isSafariExtension } from '../../content/utils/browser-env.js';
 import { hasPermission, requestPermission } from '../../content/utils/permissions.js';
 import {
   initTooltips,
@@ -1167,6 +1168,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   const batchExportBtn = document.getElementById('batch-export-btn');
   const batchModeSelect = document.getElementById('batch-mode-select');
   const batchProgress = document.getElementById('batch-progress');
+
+  if (isSafariExtension()) {
+    // ZIP and merged exports are saved with chrome.downloads, which Safari does not support
+    batchModeSelect?.querySelectorAll('[value="zip"], [value="combined"]').forEach((option) => {
+      option.remove();
+    });
+  }
 
   let hasDownloadsPermission = false;
   hasPermission('downloads').then((granted) => {

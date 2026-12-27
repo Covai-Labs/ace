@@ -27,6 +27,7 @@ Opens a Chromium browser with the extension loaded and hot-reload.
 ```bash
 npm run build          # Chromium (Chrome, Edge, Brave) -> .output/chrome-mv3
 npm run build:firefox  # Firefox MV3 -> .output/firefox-mv3
+npm run build:safari   # Safari MV3, experimental -> .output/safari-mv3
 ```
 
 To create distributable `.zip` archives:
@@ -34,12 +35,14 @@ To create distributable `.zip` archives:
 ```bash
 npm run zip         # .output/*.zip for Chromium targets
 npm run zip:firefox # .output/*.zip for Firefox
+npm run zip:safari  # .output/*.zip for Safari
 ```
 
 ### Load the unpacked build
 
 - **Chromium:** Load the `.output/chrome-mv3` folder at `chrome://extensions/`.
 - **Firefox:** Load `.output/firefox-mv3/manifest.json` at `about:debugging#/runtime/this-firefox`.
+- **Safari:** Load the `.output/safari-mv3` folder in Settings → Developer → Add Temporary Extension.
 
 ### Run tests, lint, and formatting
 
