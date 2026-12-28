@@ -5,7 +5,6 @@ import {
   buildBatchAiPrompt,
 } from '../content/utils/batch-exporter.js';
 import { buildAppUri } from '../content/utils/uri-transfer.js';
-import { registerWelcomePageHandler } from './utils/install-pages.js';
 
 export default defineBackground(() => {
   const extVersion =
@@ -13,6 +12,8 @@ export default defineBackground(() => {
       ? chrome.runtime.getManifest()?.version || '1.12.1'
       : '1.12.1';
   const UNINSTALL_URL = `https://ace.covai.org/uninstall-feedback.html?v=${extVersion}`;
+  const WELCOME_URL = 'https://ace.covai.org/welcome.html';
+
   if (typeof chrome !== 'undefined' && chrome.runtime?.setUninstallURL) {
     chrome.runtime.setUninstallURL(UNINSTALL_URL);
   }
@@ -214,14 +215,20 @@ export default defineBackground(() => {
     });
   }
 
-  const extensionApi = globalThis.chrome;
-  if (extensionApi?.runtime?.onInstalled) {
-    registerWelcomePageHandler(extensionApi.runtime, extensionApi.tabs);
-    extensionApi.runtime.onInstalled.addListener(async (details) => {
+  if (typeof chrome !== 'undefined' && chrome.runtime?.onInstalled) {
+    chrome.runtime.onInstalled.addListener(async (details) => {
       console.log('AI Chat Exporter installed/updated:', details?.reason);
 
+      if (details?.reason === 'install') {
+        try {
+          await chrome.tabs.create({ url: WELCOME_URL });
+        } catch (e) {
+          console.warn('[AI Exporter Background] Failed to open welcome page:', e);
+        }
+      }
+
       try {
-        await extensionApi.storage.sync.remove('launchMode');
+        await chrome.storage.sync.remove('launchMode');
       } catch (e) {
         console.warn('[AI Exporter Background] Failed to remove obsolete launchMode setting:', e);
       }
