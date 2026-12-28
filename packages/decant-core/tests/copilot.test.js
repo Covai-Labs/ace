@@ -396,7 +396,8 @@ test("CopilotParser defaults to complete backward history for saved chat exports
     { role: "User", content: "Again" },
     {
       role: "Copilot",
-      content: "**One** [example.org](https://example.org/docs)",
+      content:
+        "**One** [example.org](https://example.org/docs)\n\n### Sources\n\n- [example.org](https://example.org/docs)",
     },
     { role: "User", content: "Again" },
     { role: "Copilot", content: "Two" },
@@ -603,4 +604,209 @@ test("CopilotParser warns when virtual feed scan returns null on full saved chat
   assert.equal(result.metadata.Method, "DOM");
   assert.equal(result.messages.length, 4);
   assert.match(result.metadata.Warning, /export may be incomplete/);
+});
+
+test("CopilotParser API appends deduplicated Sources list and falls back to metadata.referenceId", async (t) => {
+  setupVirtualConversation(0);
+  const pages = [
+    {
+      conversationId: "test",
+      messages: [
+        { author: "user", messageId: "u1", text: "Compare", turnCount: 1 },
+        {
+          author: "bot",
+          messageId: "b1",
+          text: "Answer \uE200cite\uE202turn1search1\uE202turn1search2\uE201.",
+          references: {
+            "2-def": {
+              citationRefId: "turn1search2",
+              targetLink: "https://nodejs.org/en/blog/release/v22.24.0",
+              displayData: {
+                type: "text/json",
+                renderType: "CITATION",
+                content: JSON.stringify({
+                  metadata: {
+                    type: "Web",
+                    referenceId: "turn1search2",
+                    citationRefId: "turn1search2",
+                  },
+                  label: "2",
+                  Title: "Node.js 22.24.0 (LTS)",
+                  providerDisplayName: "nodejs.org",
+                }),
+              },
+            },
+            "1-abc": {
+              targetLink:
+                "https://www.python.org/downloads/release/python-31318/",
+              displayData: {
+                type: "text/json",
+                renderType: "CITATION",
+                content: JSON.stringify({
+                  metadata: { type: "Web", referenceId: "turn1search1" },
+                  label: "1",
+                  Title: "Python Release 3.13.18",
+                  providerDisplayName: "python.org",
+                }),
+              },
+            },
+            "uncite-xyz": {
+              citationRefId: "turn1search9",
+              targetLink: "https://example.com/uncited",
+              displayData: {
+                type: "text/json",
+                renderType: "CITATION",
+                content: JSON.stringify({
+                  metadata: { type: "Web", referenceId: "turn1search9" },
+                  Title: "Uncited Source",
+                }),
+              },
+            },
+          },
+        },
+        { author: "user", messageId: "u2", text: "More", turnCount: 2 },
+        { author: "bot", messageId: "b2", text: "Reply 2" },
+      ],
+    },
+    { isLastPage: true },
+  ];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(pages.map((page) => JSON.stringify(page)).join("\n")),
+  );
+
+  const result = await new CopilotParser().parse({ full: true });
+  assert.equal(result.metadata.Method, "API");
+  const content = result.messages[1].content;
+  assert.ok(
+    content.includes(
+      "[www.python.org](https://www.python.org/downloads/release/python-31318/)",
+    ),
+    content,
+  );
+  assert.ok(
+    content.includes(
+      "[nodejs.org](https://nodejs.org/en/blog/release/v22.24.0)",
+    ),
+    content,
+  );
+  assert.ok(!content.includes("[source unavailable]"), content);
+  assert.ok(content.includes("### Sources"), content);
+  assert.ok(
+    content.includes(
+      "1. [Python Release 3.13.18](https://www.python.org/downloads/release/python-31318/)\n2. [Node.js 22.24.0 (LTS)](https://nodejs.org/en/blog/release/v22.24.0)",
+    ),
+    content,
+  );
+  assert.ok(!content.includes("Uncited Source"), content);
+});
+
+test("CopilotParser API deduplicates cited duplicate-URLs, ignores uncited refs, and sanitizes titles", async (t) => {
+  setupVirtualConversation(0);
+  const pages = [
+    {
+      conversationId: "test",
+      messages: [
+        { author: "user", messageId: "u1", text: "Check", turnCount: 1 },
+        {
+          author: "bot",
+          messageId: "b1",
+          text: "See \uE200cite\uE202dup1\uE202dup2\uE202path1\uE201.",
+          references: {
+            "a-uncited-same-url": {
+              citationRefId: "unusedSameUrl",
+              targetLink: "https://example.org/guide",
+              displayData: {
+                type: "text/json",
+                renderType: "CITATION",
+                content: JSON.stringify({
+                  metadata: { type: "Web", referenceId: "unusedSameUrl" },
+                  label: "3",
+                  Title: "Old Uncited Title",
+                }),
+              },
+            },
+            "b-first": {
+              citationRefId: "dup1",
+              targetLink: "https://example.org/guide",
+              displayData: {
+                type: "text/json",
+                renderType: "CITATION",
+                content: JSON.stringify({
+                  metadata: { type: "Web", referenceId: "dup1" },
+                  Title: "[PDF]\n\nGuide",
+                }),
+              },
+            },
+            "c-second": {
+              citationRefId: "dup2",
+              targetLink: "https://example.org/guide",
+              displayData: {
+                type: "text/json",
+                renderType: "CITATION",
+                content: JSON.stringify({
+                  metadata: { type: "Web", referenceId: "dup2" },
+                  Title: "[PDF] Guide",
+                }),
+              },
+            },
+            "d-backslash": {
+              citationRefId: "path1",
+              targetLink: "https://example.org/path",
+              displayData: {
+                type: "text/json",
+                renderType: "CITATION",
+                content: JSON.stringify({
+                  metadata: { type: "Web", referenceId: "path1" },
+                  Title: "C:\\",
+                }),
+              },
+            },
+            "e-labelled-uncited": {
+              citationRefId: "unused99",
+              targetLink: "https://example.org/unused",
+              displayData: {
+                type: "text/json",
+                renderType: "CITATION",
+                content: JSON.stringify({
+                  metadata: { type: "Web", referenceId: "unused99" },
+                  label: "9",
+                  Title: "Unused Labelled Ref",
+                }),
+              },
+            },
+          },
+        },
+        { author: "user", messageId: "u2", text: "Next", turnCount: 2 },
+        { author: "bot", messageId: "b2", text: "Reply 2" },
+      ],
+    },
+    { isLastPage: true },
+  ];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(pages.map((page) => JSON.stringify(page)).join("\n")),
+  );
+
+  const result = await new CopilotParser().parse({ full: true });
+  const content = result.messages[1].content;
+  const sourcesSection = content.split("### Sources\n\n")[1];
+  assert.ok(sourcesSection, content);
+  assert.equal(
+    (sourcesSection.match(/\(PDF\) Guide/g) || []).length,
+    1,
+    sourcesSection,
+  );
+  assert.ok(
+    sourcesSection.includes("- [C:\\\\](https://example.org/path)"),
+    sourcesSection,
+  );
+  assert.ok(!sourcesSection.includes("Old Uncited Title"), sourcesSection);
+  assert.ok(!sourcesSection.includes("3. ["), sourcesSection);
+  assert.ok(!sourcesSection.includes("\\[PDF\\]"), sourcesSection);
+  assert.ok(!sourcesSection.includes("Unused Labelled Ref"), sourcesSection);
 });
