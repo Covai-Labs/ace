@@ -810,3 +810,96 @@ test("CopilotParser API deduplicates cited duplicate-URLs, ignores uncited refs,
   assert.ok(!sourcesSection.includes("\\[PDF\\]"), sourcesSection);
   assert.ok(!sourcesSection.includes("Unused Labelled Ref"), sourcesSection);
 });
+
+test("CopilotParser API resolves consumer sourceAttributions citations when references is absent", async (t) => {
+  setupVirtualConversation(0);
+  const pages = [
+    {
+      conversationId: "test",
+      isLegacyWebChat: true,
+      messages: [
+        { author: "user", messageId: "u1", text: "Ollama?", turnCount: 1 },
+        {
+          author: "bot",
+          messageId: "b1",
+          contentOrigin: "DeepLeo",
+          text: "Tools \uE200cite\uE202turn1search1\uE202turn1search2\uE201.",
+          sourceAttributions: [
+            {
+              sourceType: "CITATION",
+              providerDisplayName: "Tool calling - Ollama",
+              referenceMetadata: JSON.stringify({
+                type: "Web",
+                referenceId: "turn1search1",
+                citationRefId: "turn1search1",
+              }),
+              isCitedInResponse: "True",
+              seeMoreUrl: "https://docs.ollama.com/capabilities/tool-calling",
+            },
+            {
+              sourceType: "CITATION",
+              providerDisplayName: "Structured Outputs - Ollama",
+              referenceMetadata: JSON.stringify({
+                type: "Web",
+                referenceId: "turn1search2",
+                citationRefId: "turn1search2",
+              }),
+              isCitedInResponse: "True",
+              seeMoreUrl:
+                "https://docs.ollama.com/capabilities/structured-outputs",
+            },
+            {
+              sourceType: "CITATION",
+              providerDisplayName: "Generate a response - Ollama",
+              referenceMetadata: JSON.stringify({
+                type: "Web",
+                referenceId: "turn1search3",
+                citationRefId: "turn1search3",
+              }),
+              isCitedInResponse: "False",
+              seeMoreUrl: "https://docs.ollama.com/api/generate",
+            },
+          ],
+        },
+        { author: "user", messageId: "u2", text: "More?", turnCount: 2 },
+        { author: "bot", messageId: "b2", text: "Reply 2" },
+      ],
+    },
+    { isLastPage: true },
+  ];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(pages.map((page) => JSON.stringify(page)).join("\n")),
+  );
+
+  const result = await new CopilotParser().parse({ full: true });
+  const content = result.messages[1].content;
+  assert.ok(
+    content.includes(
+      "[docs.ollama.com](https://docs.ollama.com/capabilities/tool-calling)",
+    ),
+    content,
+  );
+  assert.ok(
+    content.includes(
+      "[docs.ollama.com](https://docs.ollama.com/capabilities/structured-outputs)",
+    ),
+    content,
+  );
+  assert.ok(!content.includes("[source unavailable]"), content);
+  assert.ok(
+    content.includes(
+      "- [Tool calling - Ollama](https://docs.ollama.com/capabilities/tool-calling)",
+    ),
+    content,
+  );
+  assert.ok(
+    content.includes(
+      "- [Structured Outputs - Ollama](https://docs.ollama.com/capabilities/structured-outputs)",
+    ),
+    content,
+  );
+  assert.ok(!content.includes("Generate a response - Ollama"), content);
+});
