@@ -21,8 +21,7 @@ const CONVERSATION_TURN_SELECTOR =
   '[data-testid="m365-chat-llm-web-ui-chat-message"][data-message-index]';
 const historyScans = new WeakMap();
 
-function parseCopilotReferenceDisplay(ref) {
-  const raw = ref?.displayData?.content;
+function parseJsonObject(raw) {
   if (typeof raw !== "string" || !raw) return {};
   try {
     const parsed = JSON.parse(raw);
@@ -32,38 +31,59 @@ function parseCopilotReferenceDisplay(ref) {
   }
 }
 
+function addCopilotSource(links, records, rawUrl, titleText, labelRaw, rawIds) {
+  if (!URL.canParse(rawUrl)) return;
+  const url = new URL(rawUrl);
+  if (url.protocol !== "https:" && url.protocol !== "http:") return;
+  const href = url.href.replaceAll("(", "%28").replaceAll(")", "%29");
+  const ids = rawIds
+    .filter((id) => typeof id === "string" && id.trim())
+    .map((id) => id.trim());
+  const entry = `[${url.hostname}](${href})`;
+  for (const id of ids) {
+    if (!links.has(id)) links.set(id, entry);
+  }
+  const labelNum =
+    typeof labelRaw === "string" || typeof labelRaw === "number"
+      ? Number.parseInt(String(labelRaw), 10)
+      : Number.NaN;
+  const title =
+    (typeof titleText === "string" && titleText.trim()) || url.hostname;
+  records.push({
+    title,
+    href,
+    labelNum: Number.isFinite(labelNum) ? labelNum : null,
+    ids,
+  });
+}
+
 function formatCopilotReply(message) {
   const links = new Map();
   const records = [];
   for (const ref of Object.values(message.references ?? {})) {
-    if (!URL.canParse(ref?.targetLink)) continue;
-    const url = new URL(ref.targetLink);
-    if (url.protocol !== "https:" && url.protocol !== "http:") continue;
-    const href = url.href.replaceAll("(", "%28").replaceAll(")", "%29");
-    const display = parseCopilotReferenceDisplay(ref);
+    const display = parseJsonObject(ref?.displayData?.content);
     const meta = display.metadata ?? {};
-    const ids = [ref.citationRefId, meta.citationRefId, meta.referenceId]
-      .filter((id) => typeof id === "string" && id.trim())
-      .map((id) => id.trim());
-    const entry = `[${url.hostname}](${href})`;
-    for (const id of ids) {
-      if (!links.has(id)) links.set(id, entry);
-    }
-    const labelNum =
-      typeof display.label === "string" || typeof display.label === "number"
-        ? Number.parseInt(String(display.label), 10)
-        : Number.NaN;
     const title =
       (typeof display.Title === "string" && display.Title.trim()) ||
       (typeof display.providerDisplayName === "string" &&
         display.providerDisplayName.trim()) ||
-      url.hostname;
-    records.push({
-      title,
-      href,
-      labelNum: Number.isFinite(labelNum) ? labelNum : null,
-      ids,
-    });
+      "";
+    addCopilotSource(links, records, ref?.targetLink, title, display.label, [
+      ref?.citationRefId,
+      meta.citationRefId,
+      meta.referenceId,
+    ]);
+  }
+  for (const attr of message.sourceAttributions ?? []) {
+    const meta = parseJsonObject(attr?.referenceMetadata);
+    addCopilotSource(
+      links,
+      records,
+      attr?.seeMoreUrl,
+      attr?.providerDisplayName,
+      attr?.label,
+      [meta.citationRefId, meta.referenceId],
+    );
   }
 
   const citedIds = new Set();
