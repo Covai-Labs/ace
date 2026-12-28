@@ -1549,8 +1549,7 @@ function renderTable(rows, mathBlockPlaceholders = null, referenceDefs = null) {
     const cells = [];
     let current = '';
     let backslashes = 0;
-    for (let i = 0; i < row.length; i++) {
-      const ch = row[i];
+    for (const ch of row) {
       if (ch === '|' && backslashes % 2 === 1) {
         current = current.slice(0, -1) + '|';
         backslashes = 0;

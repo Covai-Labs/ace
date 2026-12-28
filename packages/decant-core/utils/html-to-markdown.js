@@ -18,10 +18,9 @@ import { strikethrough, taskListItems } from "turndown-plugin-gfm";
 function escapeTablePipes(str) {
   let out = "";
   let backslashes = 0;
-  for (let i = 0; i < str.length; i++) {
-    const ch = str[i];
+  for (const ch of str) {
     if (ch === "|" && backslashes % 2 === 0) {
-      out += "\\|";
+      out += String.raw`\|`;
       backslashes = 0;
     } else {
       out += ch;
@@ -165,7 +164,8 @@ export function convertToMarkdown(htmlContent, options = {}) {
           // Replace any actual newlines that Turndown generated (e.g. from P tags) with <br>
           // as tables cannot have literal newlines in GFM, and escape unescaped pipes in O(n)
           // so literal | inside cells/<code> does not split rows into extra columns.
-          return escapeTablePipes(cellMarkdown.trim().replace(/\n/g, "<br>"));
+          const normalized = cellMarkdown.trim().replaceAll("\n", "<br>");
+          return escapeTablePipes(normalized);
         });
 
         // Add row
