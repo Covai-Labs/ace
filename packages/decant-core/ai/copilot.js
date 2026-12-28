@@ -34,7 +34,7 @@ function parseCopilotReferenceDisplay(ref) {
 
 function formatCopilotReply(message) {
   const links = new Map();
-  const sourcesByUrl = new Map();
+  const records = [];
   for (const ref of Object.values(message.references ?? {})) {
     if (!URL.canParse(ref?.targetLink)) continue;
     const url = new URL(ref.targetLink);
@@ -58,23 +58,12 @@ function formatCopilotReply(message) {
       (typeof display.providerDisplayName === "string" &&
         display.providerDisplayName.trim()) ||
       url.hostname;
-    const record = {
+    records.push({
       title,
       href,
       labelNum: Number.isFinite(labelNum) ? labelNum : null,
       ids,
-    };
-    const existing = sourcesByUrl.get(href);
-    if (!existing) {
-      sourcesByUrl.set(href, record);
-    } else {
-      const mergedIds = [...new Set([...existing.ids, ...record.ids])];
-      if (existing.labelNum === null && record.labelNum !== null) {
-        sourcesByUrl.set(href, { ...record, ids: mergedIds });
-      } else {
-        existing.ids = mergedIds;
-      }
-    }
+    });
   }
 
   const citedIds = new Set();
@@ -91,20 +80,35 @@ function formatCopilotReply(message) {
         .join(" "),
   );
 
-  const citedSources = [...sourcesByUrl.values()]
-    .filter((s) => s.ids.some((id) => citedIds.has(id)))
-    .sort((a, b) => {
-      if (a.labelNum !== null && b.labelNum !== null)
-        return a.labelNum - b.labelNum;
-      if (a.labelNum !== null) return -1;
-      if (b.labelNum !== null) return 1;
-      return 0;
-    });
+  // Deduplicate only after filtering to cited records so an uncited entry
+  // cannot supply the title or label for a cited URL.
+  const sourcesByUrl = new Map();
+  for (const record of records) {
+    if (!record.ids.some((id) => citedIds.has(id))) continue;
+    const existing = sourcesByUrl.get(record.href);
+    if (!existing || (existing.labelNum === null && record.labelNum !== null)) {
+      sourcesByUrl.set(record.href, record);
+    }
+  }
+
+  const citedSources = [...sourcesByUrl.values()].sort((a, b) => {
+    if (a.labelNum !== null && b.labelNum !== null)
+      return a.labelNum - b.labelNum;
+    if (a.labelNum !== null) return -1;
+    if (b.labelNum !== null) return 1;
+    return 0;
+  });
 
   if (!citedSources.length) return body;
   const lines = citedSources.map((s) => {
-    // Avoid \[...\] because normalizeLatexMath treats it as display math.
-    const safeTitle = s.title.replaceAll("[", "(").replaceAll("]", ")");
+    // Collapse whitespace, double backslashes, and replace brackets so titles
+    // stay valid Markdown links and never trigger \[...\] display math.
+    const safeTitle = s.title
+      .replace(/\s+/g, " ")
+      .trim()
+      .replaceAll("\\", "\\\\")
+      .replaceAll("[", "(")
+      .replaceAll("]", ")");
     const prefix = s.labelNum !== null ? `${s.labelNum}.` : "-";
     return `${prefix} [${safeTitle}](${s.href})`;
   });

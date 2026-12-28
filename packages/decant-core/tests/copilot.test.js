@@ -703,7 +703,7 @@ test("CopilotParser API appends deduplicated Sources list and falls back to meta
   assert.ok(!content.includes("Uncited Source"), content);
 });
 
-test("CopilotParser API merges duplicate-URL IDs, drops labelled uncited refs, and keeps bracketed titles safe", async (t) => {
+test("CopilotParser API deduplicates cited duplicate-URLs, ignores uncited refs, and sanitizes titles", async (t) => {
   setupVirtualConversation(0);
   const pages = [
     {
@@ -713,9 +713,22 @@ test("CopilotParser API merges duplicate-URL IDs, drops labelled uncited refs, a
         {
           author: "bot",
           messageId: "b1",
-          text: "See \uE200cite\uE202dup2\uE201.",
+          text: "See \uE200cite\uE202dup1\uE202dup2\uE202path1\uE201.",
           references: {
-            "a-first": {
+            "a-uncited-same-url": {
+              citationRefId: "unusedSameUrl",
+              targetLink: "https://example.org/guide",
+              displayData: {
+                type: "text/json",
+                renderType: "CITATION",
+                content: JSON.stringify({
+                  metadata: { type: "Web", referenceId: "unusedSameUrl" },
+                  label: "3",
+                  Title: "Old Uncited Title",
+                }),
+              },
+            },
+            "b-first": {
               citationRefId: "dup1",
               targetLink: "https://example.org/guide",
               displayData: {
@@ -723,11 +736,11 @@ test("CopilotParser API merges duplicate-URL IDs, drops labelled uncited refs, a
                 renderType: "CITATION",
                 content: JSON.stringify({
                   metadata: { type: "Web", referenceId: "dup1" },
-                  Title: "[PDF] Guide",
+                  Title: "[PDF]\n\nGuide",
                 }),
               },
             },
-            "b-second": {
+            "c-second": {
               citationRefId: "dup2",
               targetLink: "https://example.org/guide",
               displayData: {
@@ -739,7 +752,19 @@ test("CopilotParser API merges duplicate-URL IDs, drops labelled uncited refs, a
                 }),
               },
             },
-            "c-labelled-uncited": {
+            "d-backslash": {
+              citationRefId: "path1",
+              targetLink: "https://example.org/path",
+              displayData: {
+                type: "text/json",
+                renderType: "CITATION",
+                content: JSON.stringify({
+                  metadata: { type: "Web", referenceId: "path1" },
+                  Title: "C:\\",
+                }),
+              },
+            },
+            "e-labelled-uncited": {
               citationRefId: "unused99",
               targetLink: "https://example.org/unused",
               displayData: {
@@ -769,12 +794,19 @@ test("CopilotParser API merges duplicate-URL IDs, drops labelled uncited refs, a
 
   const result = await new CopilotParser().parse({ full: true });
   const content = result.messages[1].content;
-  assert.ok(
-    content.includes(
-      "### Sources\n\n- [(PDF) Guide](https://example.org/guide)",
-    ),
-    content,
+  const sourcesSection = content.split("### Sources\n\n")[1];
+  assert.ok(sourcesSection, content);
+  assert.equal(
+    (sourcesSection.match(/\(PDF\) Guide/g) || []).length,
+    1,
+    sourcesSection,
   );
-  assert.ok(!content.includes("\\[PDF\\]"), content);
-  assert.ok(!content.includes("Unused Labelled Ref"), content);
+  assert.ok(
+    sourcesSection.includes("- [C:\\\\](https://example.org/path)"),
+    sourcesSection,
+  );
+  assert.ok(!sourcesSection.includes("Old Uncited Title"), sourcesSection);
+  assert.ok(!sourcesSection.includes("3. ["), sourcesSection);
+  assert.ok(!sourcesSection.includes("\\[PDF\\]"), sourcesSection);
+  assert.ok(!sourcesSection.includes("Unused Labelled Ref"), sourcesSection);
 });
