@@ -702,3 +702,79 @@ test("CopilotParser API appends deduplicated Sources list and falls back to meta
   );
   assert.ok(!content.includes("Uncited Source"), content);
 });
+
+test("CopilotParser API merges duplicate-URL IDs, drops labelled uncited refs, and keeps bracketed titles safe", async (t) => {
+  setupVirtualConversation(0);
+  const pages = [
+    {
+      conversationId: "test",
+      messages: [
+        { author: "user", messageId: "u1", text: "Check", turnCount: 1 },
+        {
+          author: "bot",
+          messageId: "b1",
+          text: "See \uE200cite\uE202dup2\uE201.",
+          references: {
+            "a-first": {
+              citationRefId: "dup1",
+              targetLink: "https://example.org/guide",
+              displayData: {
+                type: "text/json",
+                renderType: "CITATION",
+                content: JSON.stringify({
+                  metadata: { type: "Web", referenceId: "dup1" },
+                  Title: "[PDF] Guide",
+                }),
+              },
+            },
+            "b-second": {
+              citationRefId: "dup2",
+              targetLink: "https://example.org/guide",
+              displayData: {
+                type: "text/json",
+                renderType: "CITATION",
+                content: JSON.stringify({
+                  metadata: { type: "Web", referenceId: "dup2" },
+                  Title: "[PDF] Guide",
+                }),
+              },
+            },
+            "c-labelled-uncited": {
+              citationRefId: "unused99",
+              targetLink: "https://example.org/unused",
+              displayData: {
+                type: "text/json",
+                renderType: "CITATION",
+                content: JSON.stringify({
+                  metadata: { type: "Web", referenceId: "unused99" },
+                  label: "9",
+                  Title: "Unused Labelled Ref",
+                }),
+              },
+            },
+          },
+        },
+        { author: "user", messageId: "u2", text: "Next", turnCount: 2 },
+        { author: "bot", messageId: "b2", text: "Reply 2" },
+      ],
+    },
+    { isLastPage: true },
+  ];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(pages.map((page) => JSON.stringify(page)).join("\n")),
+  );
+
+  const result = await new CopilotParser().parse({ full: true });
+  const content = result.messages[1].content;
+  assert.ok(
+    content.includes(
+      "### Sources\n\n- [(PDF) Guide](https://example.org/guide)",
+    ),
+    content,
+  );
+  assert.ok(!content.includes("\\[PDF\\]"), content);
+  assert.ok(!content.includes("Unused Labelled Ref"), content);
+});

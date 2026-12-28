@@ -67,8 +67,13 @@ function formatCopilotReply(message) {
     const existing = sourcesByUrl.get(href);
     if (!existing) {
       sourcesByUrl.set(href, record);
-    } else if (existing.labelNum === null && record.labelNum !== null) {
-      sourcesByUrl.set(href, record);
+    } else {
+      const mergedIds = [...new Set([...existing.ids, ...record.ids])];
+      if (existing.labelNum === null && record.labelNum !== null) {
+        sourcesByUrl.set(href, { ...record, ids: mergedIds });
+      } else {
+        existing.ids = mergedIds;
+      }
     }
   }
 
@@ -87,7 +92,7 @@ function formatCopilotReply(message) {
   );
 
   const citedSources = [...sourcesByUrl.values()]
-    .filter((s) => s.labelNum !== null || s.ids.some((id) => citedIds.has(id)))
+    .filter((s) => s.ids.some((id) => citedIds.has(id)))
     .sort((a, b) => {
       if (a.labelNum !== null && b.labelNum !== null)
         return a.labelNum - b.labelNum;
@@ -98,7 +103,8 @@ function formatCopilotReply(message) {
 
   if (!citedSources.length) return body;
   const lines = citedSources.map((s) => {
-    const safeTitle = s.title.replaceAll("[", "\\[").replaceAll("]", "\\]");
+    // Avoid \[...\] because normalizeLatexMath treats it as display math.
+    const safeTitle = s.title.replaceAll("[", "(").replaceAll("]", ")");
     const prefix = s.labelNum !== null ? `${s.labelNum}.` : "-";
     return `${prefix} [${safeTitle}](${s.href})`;
   });
