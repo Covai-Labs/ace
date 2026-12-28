@@ -115,9 +115,9 @@ test("GeminiParser API inlines deep-research report, plan, and cites", () => {
   assert.ok(!content.includes("[[3]]("));
   assert.ok(!content.includes("[cite:"));
   assert.ok(content.includes("### References"));
-  assert.ok(content.includes("1. [Source A](https://a.example/x)"));
-  assert.ok(content.includes("2. [Source B](https://b.example/y)"));
-  assert.ok(content.includes("3. [Source C](https://c.example/z)"));
+  assert.ok(content.includes("- [1] [Source A](https://a.example/x)"));
+  assert.ok(content.includes("- [2] [Source B](https://b.example/y)"));
+  assert.ok(content.includes("- [3] [Source C](https://c.example/z)"));
   // Browsed-sources trail appended
   assert.ok(content.includes("Sources consulted:"));
   assert.ok(content.includes("[Source D](https://d.example/w)"));

@@ -866,3 +866,26 @@ test('markdownToHtml decodes &#x20; and &#32; space entities outside code', asyn
   assert.ok(!html.includes('&amp;#x20;   Hi'));
   assert.ok(!html.includes('&amp;#32;text'));
 });
+
+test('markdownToHtml preserves escaped pipes in table cells and code spans', async () => {
+  const { markdownToHtml } = await importFormatter();
+  const md = [
+    '| Parameter | Description |',
+    '| --- | --- |',
+    '| `/d [p\\|u:]xx:yy` | Option A \\| Option B |',
+    '| `-protectors -delete <unidad:> [-type <tipo> \\| -ID <guid>]` | Single cell |',
+  ].join('\n');
+
+  const html = markdownToHtml(md);
+  assert.ok(html.includes('<code>/d [p|u:]xx:yy</code>'), html);
+  assert.ok(html.includes('Option A | Option B</td>'), html);
+  assert.ok(
+    html.includes(
+      '<code>-protectors -delete &lt;unidad:&gt; [-type &lt;tipo&gt; | -ID &lt;guid&gt;]</code>',
+    ),
+    html,
+  );
+  // Each row must have exactly 2 cells (2 <th>, 4 <td>)
+  assert.equal((html.match(/<th\b/g) || []).length, 2, html);
+  assert.equal((html.match(/<td\b/g) || []).length, 4, html);
+});
