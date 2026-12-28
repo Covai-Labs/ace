@@ -1077,11 +1077,8 @@ export class GeminiParser extends ChatParser {
         ),
       ];
       if (numbers.length === 0) return "";
-      const links = numbers.map((n) => {
-        const cite = citeMap.get(n);
-        return cite ? `[[${n}]](${cite.url})` : `[${n}]`;
-      });
-      return ` ${links.join(" ")}`;
+      const markers = numbers.map((n) => `[${n}]`);
+      return ` ${markers.join(" ")}`;
     });
   }
 
@@ -1096,7 +1093,14 @@ export class GeminiParser extends ChatParser {
       const title = typeof doc[2] === "string" && doc[2] ? doc[2] : "Report";
       const citeMap = this.buildDeepResearchCiteMap(doc[5]);
       const markdown = this.resolveDeepResearchCites(doc[4].trim(), citeMap);
-      return `## ${title}\n\n${markdown}`;
+      const refLines = [...citeMap.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([num, cite]) => `${num}. [${cite.title}](${cite.url})`);
+      const refsSection =
+        refLines.length > 0
+          ? `\n\n### References\n\n${refLines.join("\n")}`
+          : "";
+      return `## ${title}\n\n${markdown}${refsSection}`;
     } catch {
       return "";
     }

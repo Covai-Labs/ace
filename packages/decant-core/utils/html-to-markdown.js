@@ -147,9 +147,14 @@ export function convertToMarkdown(htmlContent, options = {}) {
         const cellContents = cells.map((cell) => {
           let cellMarkdown = cellTurndown.turndown(cell);
           // Replace any actual newlines that Turndown generated (e.g. from P tags) with <br>
-
-          // as tables cannot have literal newlines in GFM.
-          return cellMarkdown.trim().replace(/\n/g, "<br>");
+          // as tables cannot have literal newlines in GFM, and escape unescaped pipes so
+          // literal | inside cells/<code> does not split rows into extra columns.
+          return cellMarkdown
+            .trim()
+            .replace(/\n/g, "<br>")
+            .replace(/(\\*)\|/g, (m, slashes) =>
+              slashes.length % 2 === 0 ? `${slashes}\\|` : m,
+            );
         });
 
         // Add row

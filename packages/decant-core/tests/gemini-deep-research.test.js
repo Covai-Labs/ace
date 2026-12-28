@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseHTML } from "linkedom";
 import { GeminiParser } from "../ai/gemini.js";
+import { convertToMarkdown } from "../utils/html-to-markdown.js";
 
 // Synthetic deep-research turn shaped like the live hNvQHb payload:
 // candidate [1] carries the short summary + chip placeholder, [12] the
@@ -106,12 +107,17 @@ test("GeminiParser API inlines deep-research report, plan, and cites", () => {
   assert.ok(content.includes("research plan"));
   assert.ok(content.includes("Research Websites"));
   assert.ok(content.includes("Analyze Results"));
-  // Full report inlined with resolved citation links
+  // Full report inlined with compact [N] markers and numbered References section
   assert.ok(content.includes("# Report Title"));
-  assert.ok(content.includes("[[1]](https://a.example/x)"));
-  assert.ok(content.includes("[[2]](https://b.example/y)"));
-  assert.ok(content.includes("[[3]](https://c.example/z)"));
+  assert.ok(content.includes("Findings here [1] [2] and more [3]."));
+  assert.ok(!content.includes("[[1]]("));
+  assert.ok(!content.includes("[[2]]("));
+  assert.ok(!content.includes("[[3]]("));
   assert.ok(!content.includes("[cite:"));
+  assert.ok(content.includes("### References"));
+  assert.ok(content.includes("1. [Source A](https://a.example/x)"));
+  assert.ok(content.includes("2. [Source B](https://b.example/y)"));
+  assert.ok(content.includes("3. [Source C](https://c.example/z)"));
   // Browsed-sources trail appended
   assert.ok(content.includes("Sources consulted:"));
   assert.ok(content.includes("[Source D](https://d.example/w)"));
@@ -271,4 +277,34 @@ test("GeminiParser DOM keeps deep-research plan widget text", async () => {
   assert.ok(modelMsg.content.includes("Survey tropes and shifts."));
   assert.ok(!modelMsg.content.includes("Start research"));
   assert.ok(!modelMsg.content.includes("Want a closer look?"));
+});
+
+test("convertToMarkdown escapes literal pipes inside table cells and code spans", () => {
+  const dom = parseHTML(`
+    <div>
+      <table>
+        <thead>
+          <tr><th>Parameter</th><th>Description</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>/d [p|u:]xx:yy</code></td>
+            <td>Option A | Option B</td>
+          </tr>
+          <tr>
+            <td><code>-protectors -delete &lt;unidad:&gt; [-type &lt;tipo&gt; | -ID &lt;guid&gt;]</code></td>
+            <td>Plain text without pipe</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  `);
+  const md = convertToMarkdown(dom.document.querySelector("div"));
+  assert.ok(md.includes("`/d [p\\|u:]xx:yy`"), `unexpected md: ${md}`);
+  assert.ok(md.includes("Option A \\| Option B"), `unexpected md: ${md}`);
+  assert.ok(
+    md.includes("[-type <tipo> \\| -ID <guid>]"),
+    `unexpected md: ${md}`,
+  );
+  assert.ok(!md.includes("\\\\|"), `double-escaped pipe found in: ${md}`);
 });
