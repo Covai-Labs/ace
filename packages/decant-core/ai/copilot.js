@@ -21,21 +21,88 @@ const CONVERSATION_TURN_SELECTOR =
   '[data-testid="m365-chat-llm-web-ui-chat-message"][data-message-index]';
 const historyScans = new WeakMap();
 
+function parseCopilotReferenceDisplay(ref) {
+  const raw = ref?.displayData?.content;
+  if (typeof raw !== "string" || !raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 function formatCopilotReply(message) {
   const links = new Map();
+  const sourcesByUrl = new Map();
   for (const ref of Object.values(message.references ?? {})) {
     if (!URL.canParse(ref?.targetLink)) continue;
     const url = new URL(ref.targetLink);
     if (url.protocol !== "https:" && url.protocol !== "http:") continue;
     const href = url.href.replaceAll("(", "%28").replaceAll(")", "%29");
-    links.set(ref.citationRefId, `[${url.hostname}](${href})`);
+    const display = parseCopilotReferenceDisplay(ref);
+    const meta = display.metadata ?? {};
+    const ids = [ref.citationRefId, meta.citationRefId, meta.referenceId]
+      .filter((id) => typeof id === "string" && id.trim())
+      .map((id) => id.trim());
+    const entry = `[${url.hostname}](${href})`;
+    for (const id of ids) {
+      if (!links.has(id)) links.set(id, entry);
+    }
+    const labelNum =
+      typeof display.label === "string" || typeof display.label === "number"
+        ? Number.parseInt(String(display.label), 10)
+        : Number.NaN;
+    const title =
+      (typeof display.Title === "string" && display.Title.trim()) ||
+      (typeof display.providerDisplayName === "string" &&
+        display.providerDisplayName.trim()) ||
+      url.hostname;
+    const record = {
+      title,
+      href,
+      labelNum: Number.isFinite(labelNum) ? labelNum : null,
+      ids,
+    };
+    const existing = sourcesByUrl.get(href);
+    if (!existing) {
+      sourcesByUrl.set(href, record);
+    } else if (existing.labelNum === null && record.labelNum !== null) {
+      sourcesByUrl.set(href, record);
+    }
   }
-  return message.text.replace(/\uE200cite\uE202([^\uE201]+)\uE201/g, (_, ids) =>
-    ids
-      .split("\uE202")
-      .map((id) => links.get(id) ?? "[source unavailable]")
-      .join(" "),
+
+  const citedIds = new Set();
+  const body = message.text.replace(
+    /\uE200cite\uE202([^\uE201]+)\uE201/g,
+    (_, rawIds) =>
+      rawIds
+        .split("\uE202")
+        .map((rawId) => {
+          const id = rawId.trim();
+          citedIds.add(id);
+          return links.get(id) ?? "[source unavailable]";
+        })
+        .join(" "),
   );
+
+  const citedSources = [...sourcesByUrl.values()]
+    .filter((s) => s.labelNum !== null || s.ids.some((id) => citedIds.has(id)))
+    .sort((a, b) => {
+      if (a.labelNum !== null && b.labelNum !== null)
+        return a.labelNum - b.labelNum;
+      if (a.labelNum !== null) return -1;
+      if (b.labelNum !== null) return 1;
+      return 0;
+    });
+
+  if (!citedSources.length) return body;
+  const lines = citedSources.map((s) => {
+    const safeTitle = s.title.replaceAll("[", "\\[").replaceAll("]", "\\]");
+    const prefix = s.labelNum !== null ? `${s.labelNum}.` : "-";
+    return `${prefix} [${safeTitle}](${s.href})`;
+  });
+  return `${body}\n\n### Sources\n\n${lines.join("\n")}`;
 }
 
 function extractCopilotDocumentTitle() {
