@@ -171,7 +171,7 @@ Most AI exporters and extensions send your chat history or API calls to third-pa
 
 Zero external analytics endpoints. Zero remote dependencies. Zero outbound background requests. Audit it yourself: [`wxt.config.ts`](wxt.config.ts).
 
-_External links:_ On **install**, ACE opens a bundled welcome page inside the extension, without contacting an external host. On **uninstall**, the browser opens an optional feedback page (`ace.covai.org/uninstall-feedback.html?v=<version>`). No conversations, usage data, or personal information are ever collected or sent during normal use.
+_External links:_ On **install**, ACE opens a static getting-started page (`ace.covai.org/welcome.html`). On **uninstall**, the browser opens an optional feedback page (`ace.covai.org/uninstall-feedback.html?v=<version>`). No conversations, usage data, or personal information are ever collected or sent during normal use.
 
 </details>
 
