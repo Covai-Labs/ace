@@ -1545,12 +1545,30 @@ function renderTable(rows, mathBlockPlaceholders = null, referenceDefs = null) {
 
   const isSeparator = (r) => /^[|\s:-]+$/.test(r);
 
-  const parsedRows = rows.map((r) => {
-    const cells = r.split('|').map((c) => c.trim());
+  const splitTableRow = (row) => {
+    const cells = [];
+    let current = '';
+    let backslashes = 0;
+    for (const ch of row) {
+      if (ch === '|' && backslashes % 2 === 1) {
+        current = current.slice(0, -1) + '|';
+        backslashes = 0;
+      } else if (ch === '|' && backslashes % 2 === 0) {
+        cells.push(current.trim());
+        current = '';
+        backslashes = 0;
+      } else {
+        current += ch;
+        backslashes = ch === '\\' ? backslashes + 1 : 0;
+      }
+    }
+    cells.push(current.trim());
     if (cells[0] === '') cells.shift();
     if (cells[cells.length - 1] === '') cells.pop();
     return cells;
-  });
+  };
+
+  const parsedRows = rows.map((r) => splitTableRow(r));
 
   const bodyRows = [];
   let headerCells = [];

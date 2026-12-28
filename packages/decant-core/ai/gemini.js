@@ -1077,11 +1077,8 @@ export class GeminiParser extends ChatParser {
         ),
       ];
       if (numbers.length === 0) return "";
-      const links = numbers.map((n) => {
-        const cite = citeMap.get(n);
-        return cite ? `[[${n}]](${cite.url})` : `[${n}]`;
-      });
-      return ` ${links.join(" ")}`;
+      const markers = numbers.map((n) => `[${n}]`);
+      return ` ${markers.join(" ")}`;
     });
   }
 
@@ -1096,7 +1093,28 @@ export class GeminiParser extends ChatParser {
       const title = typeof doc[2] === "string" && doc[2] ? doc[2] : "Report";
       const citeMap = this.buildDeepResearchCiteMap(doc[5]);
       const markdown = this.resolveDeepResearchCites(doc[4].trim(), citeMap);
-      return `## ${title}\n\n${markdown}`;
+      const refLines = [...citeMap.entries()]
+        .sort(([a], [b]) => a - b)
+        .map(([num, cite]) => {
+          // Collapse whitespace, double backslashes, and replace brackets so
+          // titles stay valid links and never trigger \[...\] display math.
+          const title = String(cite.title || cite.url)
+            .replace(/\s+/g, " ")
+            .trim()
+            .replaceAll("\\", "\\\\")
+            .replaceAll("[", "(")
+            .replaceAll("]", ")");
+          const url = String(cite.url)
+            .replace(/\s/g, "%20")
+            .replaceAll("(", "%28")
+            .replaceAll(")", "%29");
+          return `- [${num}] [${title}](${url})`;
+        });
+      const refsSection =
+        refLines.length > 0
+          ? `\n\n### References\n\n${refLines.join("\n")}`
+          : "";
+      return `## ${title}\n\n${markdown}${refsSection}`;
     } catch {
       return "";
     }

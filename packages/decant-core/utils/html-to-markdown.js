@@ -15,6 +15,21 @@
 import TurndownService from "turndown";
 import { strikethrough, taskListItems } from "turndown-plugin-gfm";
 
+function escapeTablePipes(str) {
+  let out = "";
+  let backslashes = 0;
+  for (const ch of str) {
+    if (ch === "|" && backslashes % 2 === 0) {
+      out += String.raw`\|`;
+      backslashes = 0;
+    } else {
+      out += ch;
+      backslashes = ch === "\\" ? backslashes + 1 : 0;
+    }
+  }
+  return out;
+}
+
 /**
  * Convert an HTML element to markdown
  * @param {HTMLElement|string} htmlContent - HTML element or HTML string to convert
@@ -147,9 +162,10 @@ export function convertToMarkdown(htmlContent, options = {}) {
         const cellContents = cells.map((cell) => {
           let cellMarkdown = cellTurndown.turndown(cell);
           // Replace any actual newlines that Turndown generated (e.g. from P tags) with <br>
-
-          // as tables cannot have literal newlines in GFM.
-          return cellMarkdown.trim().replace(/\n/g, "<br>");
+          // as tables cannot have literal newlines in GFM, and escape unescaped pipes in O(n)
+          // so literal | inside cells/<code> does not split rows into extra columns.
+          const normalized = cellMarkdown.trim().replaceAll("\n", "<br>");
+          return escapeTablePipes(normalized);
         });
 
         // Add row
