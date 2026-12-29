@@ -362,6 +362,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let initialFormat;
   let previewFilename = null;
   let previewSourceTabId = null;
+  let previewSourceTabOrigin = null;
   let effectiveFilename = null;
 
   let htmlContent = '';
@@ -893,7 +894,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       // Ignore iframe style injection errors
     }
 
-    // Execute native print in the source web tab process so the extension popup stays responsive.
+    // Execute native print in the matching source web tab origin so the extension popup stays responsive.
     try {
       const api =
         typeof browser !== 'undefined' ? browser : typeof chrome !== 'undefined' ? chrome : null;
@@ -903,19 +904,32 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (
         doc?.documentElement &&
         Number.isInteger(previewSourceTabId) &&
+        previewSourceTabOrigin &&
         api?.tabs?.get &&
         api?.scripting?.executeScript
       ) {
         const srcTab = await api.tabs.get(previewSourceTabId);
-        if (srcTab && /^https?:\/\//i.test(srcTab.url || '') && !srcTab.discarded) {
+        let matchesOrigin = false;
+        try {
+          matchesOrigin =
+            Boolean(srcTab?.url) &&
+            /^https?:\/\//i.test(srcTab.url) &&
+            new URL(srcTab.url).origin === previewSourceTabOrigin;
+        } catch {
+          matchesOrigin = false;
+        }
+        if (matchesOrigin && !srcTab.discarded) {
           const printHtml = '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
           await api.tabs.update(srcTab.id, { active: true });
           if (Number.isInteger(srcTab.windowId) && api.windows?.update) {
             await api.windows.update(srcTab.windowId, { focused: true }).catch(() => {});
           }
-          await api.scripting.executeScript({
+          const [injectionResult] = await api.scripting.executeScript({
             target: { tabId: srcTab.id },
-            func: (html, title) => {
+            func: (html, title, expectedOrigin) => {
+              if (window.location.origin !== expectedOrigin) {
+                return false;
+              }
               document.getElementById('ace-isolated-print-frame')?.remove();
               const frame = document.createElement('iframe');
               frame.id = 'ace-isolated-print-frame';
@@ -925,7 +939,12 @@ document.addEventListener('DOMContentLoaded', async () => {
               frame.addEventListener('load', () => {
                 const prevTitle = document.title;
                 document.title = title;
+                let cleaned = false;
+                let fallbackTimer = null;
                 const cleanup = () => {
+                  if (cleaned) return;
+                  cleaned = true;
+                  if (fallbackTimer !== null) clearTimeout(fallbackTimer);
                   document.title = prevTitle;
                   frame.remove();
                 };
@@ -934,16 +953,24 @@ document.addEventListener('DOMContentLoaded', async () => {
                   try {
                     frame.contentWindow?.focus();
                     frame.contentWindow?.print();
+                  } catch (err) {
+                    console.warn('[ACE] Isolated print trigger failed:', err);
+                    cleanup();
                   } finally {
-                    setTimeout(cleanup, 2000);
+                    if (!cleaned) {
+                      fallbackTimer = setTimeout(cleanup, 60000);
+                    }
                   }
                 }, 50);
               });
               document.body.appendChild(frame);
+              return true;
             },
-            args: [printHtml, cleanTitle],
+            args: [printHtml, cleanTitle, previewSourceTabOrigin],
           });
-          return;
+          if (injectionResult?.result === true) {
+            return;
+          }
         }
       }
     } catch (err) {
@@ -1201,6 +1228,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       'previewFilename',
       'previewFormat',
       'previewSourceTabId',
+      'previewSourceTabOrigin',
       'autoPrint',
       'autoDownloadPng',
       'highQualityPng',
@@ -1212,9 +1240,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     conversation = data.previewConversation || null;
     title = data.previewTitle || 'Untitled Chat';
     previewFilename = data.previewFilename || null;
-    previewSourceTabId = Number.isInteger(data.previewSourceTabId)
-      ? data.previewSourceTabId
-      : null;    
+    previewSourceTabId = Number.isInteger(data.previewSourceTabId) ? data.previewSourceTabId : null;
+    previewSourceTabOrigin =
+      typeof data.previewSourceTabOrigin === 'string' ? data.previewSourceTabOrigin : null;
     initialFormat = data.previewFormat || 'markdown';
     const autoPrint = data.autoPrint || false;
     const autoDownloadPng = data.autoDownloadPng || false;
