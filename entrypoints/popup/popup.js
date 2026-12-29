@@ -637,7 +637,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     }
     if (!response || response.error === 'No parser available') {
-      response = await chrome.tabs.sendMessage(targetTab.id, actionPayload);
+      sourceTab = null;
+      try {
+        response = await chrome.tabs.sendMessage(targetTab.id, actionPayload);
+      } catch (err) {
+        logger.debug('Fallback preview unavailable:', err);
+        response = undefined;
+      }
     }
 
     const origin = getSourceTabOrigin(sourceTab);
