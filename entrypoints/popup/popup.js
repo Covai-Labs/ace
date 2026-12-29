@@ -911,12 +911,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             previewTitle: response.conversation?.title || tab.title || 'Untitled Chat',
             previewFilename: customFilename || null,
             previewFormat: format,
-            autoPrint: format === 'pdf',
-            autoDownloadPng: format === 'png',
+            previewSourceTabId: Number.isInteger(tab?.id) ? tab.id : null,
+            autoPrint: format === 'pdf', // previewBtn içinde: false
+            autoDownloadPng: format === 'png', // previewBtn içinde: false
             highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,
             splitLongPng: pngSplitCheckbox ? pngSplitCheckbox.checked : false,
             includeImages: includeImagesCheckbox ? includeImagesCheckbox.checked : true,
-          });
+          });  
 
           const formatCode = format === 'markdown' ? 'md' : format;
           setStatus('ready', t('statusExportSuccess') || 'Export Successful!');
@@ -1070,6 +1071,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           previewTitle: response.conversation?.title || tab.title || 'Untitled Chat',
           previewFilename: customFilename || null,
           previewFormat: format,
+          previewSourceTabId: Number.isInteger(tab?.id) ? tab.id : null,
           autoPrint: false,
           autoDownloadPng: false,
           highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,
