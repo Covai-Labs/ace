@@ -658,7 +658,47 @@ export default defineBackground(() => {
     }
   }
 
-  async function requestPreview(tab, payload) {
+  function scoreFrameReport(report) {
+    return (
+      (report.isDedicatedAi ? 1000 : 0) + (report.count || 0) * 10 + (report.isTopFrame ? 5 : 0)
+    );
+  }
+
+  function discoverBestFrame(tabId, { parserMode, articleEngine }) {
+    return new Promise((resolve) => {
+      const reports = [];
+      const queryId = `${Date.now()}_${Math.random()}`;
+      const listener = (msg, sender) => {
+        if (
+          msg?.action !== 'FRAME_REPORT' ||
+          msg.queryId !== queryId ||
+          sender.tab?.id !== tabId ||
+          !Number.isInteger(sender.frameId) ||
+          !msg.data?.available
+        )
+          return;
+        reports.push({ ...msg.data, frameId: sender.frameId });
+      };
+      const finish = () => {
+        chrome.runtime.onMessage.removeListener(listener);
+        reports.sort((a, b) => scoreFrameReport(b) - scoreFrameReport(a));
+        resolve(reports[0] || null);
+      };
+      chrome.runtime.onMessage.addListener(listener);
+      setTimeout(finish, 350);
+      chrome.tabs
+        .sendMessage(tabId, {
+          action: 'DISCOVER_FRAMES',
+          queryId,
+          force: false,
+          parserMode: parserMode || 'auto',
+          articleEngine: articleEngine || 'auto',
+        })
+        .catch(() => {});
+    });
+  }
+
+  async function requestTopFramePreview(tab, payload) {
     let response;
     let sourceOrigin = null;
     try {
@@ -677,10 +717,35 @@ export default defineBackground(() => {
     } catch (err) {
       console.warn('[AI Exporter Background] Top-frame preview unavailable:', err);
     }
+    return { response, sourceOrigin };
+  }
 
-    if (!response || response.error === 'No parser available') {
-      // The broadcast may return a subframe response. Do not authorize a top-frame print.
-      response = await chrome.tabs.sendMessage(tab.id, payload);
+  async function requestFramePreview(tabId, payload, frameId) {
+    try {
+      if (Number.isInteger(frameId)) {
+        return await chrome.tabs.sendMessage(tabId, payload, { frameId });
+      }
+      return await chrome.tabs.sendMessage(tabId, payload);
+    } catch (err) {
+      console.warn('[AI Exporter Background] Preview unavailable:', err);
+      return undefined;
+    }
+  }
+
+  async function requestPreview(tab, payload) {
+    let response;
+    let sourceOrigin = null;
+    const bestFrame = await discoverBestFrame(tab.id, payload);
+    if (!bestFrame || bestFrame.frameId === 0) {
+      ({ response, sourceOrigin } = await requestTopFramePreview(tab, payload));
+    } else {
+      response = await requestFramePreview(tab.id, payload, bestFrame.frameId);
+    }
+
+    // Do not replace a known subframe conversation with the wrapper page's article.
+    if ((!bestFrame || bestFrame.frameId === 0) && !response?.success) {
+      sourceOrigin = null;
+      response = await requestFramePreview(tab.id, payload);
     }
 
     return {
