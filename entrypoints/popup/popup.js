@@ -58,6 +58,14 @@ async function openTabAndClose(url) {
   closePopupIfNotEmbedded();
 }
 
+function getSourceTabOrigin(targetTab) {
+  try {
+    return /^https?:\/\//i.test(targetTab?.url || '') ? new URL(targetTab.url).origin : null;
+  } catch {
+    return null;
+  }
+}
+
 function applyTheme(theme) {
   if (theme && theme !== 'system') {
     document.documentElement.setAttribute('data-theme', theme);
@@ -912,12 +920,13 @@ document.addEventListener('DOMContentLoaded', async () => {
             previewFilename: customFilename || null,
             previewFormat: format,
             previewSourceTabId: Number.isInteger(tab?.id) ? tab.id : null,
-            autoPrint: format === 'pdf', 
+            previewSourceTabOrigin: getSourceTabOrigin(tab),
+            autoPrint: format === 'pdf',
             autoDownloadPng: format === 'png',
             highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,
             splitLongPng: pngSplitCheckbox ? pngSplitCheckbox.checked : false,
             includeImages: includeImagesCheckbox ? includeImagesCheckbox.checked : true,
-          });  
+          });
 
           const formatCode = format === 'markdown' ? 'md' : format;
           setStatus('ready', t('statusExportSuccess') || 'Export Successful!');
@@ -1072,6 +1081,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           previewFilename: customFilename || null,
           previewFormat: format,
           previewSourceTabId: Number.isInteger(tab?.id) ? tab.id : null,
+          previewSourceTabOrigin: getSourceTabOrigin(tab),
           autoPrint: false,
           autoDownloadPng: false,
           highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,
