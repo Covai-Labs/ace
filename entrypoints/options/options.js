@@ -1,7 +1,10 @@
 import { initI18n, applyI18n, t } from '../../content/utils/i18n.js';
 import { formatFilename, DEFAULT_FILENAME_TEMPLATE } from '../../content/utils/filename.js';
 import { DEFAULT_TRANSFER_PROMPT_TEMPLATE } from '../../content/formatters/continuation.js';
-import { normalizeMessageNumbering } from '../../content/formatters/base.js';
+import {
+  normalizeMessageNumbering,
+  syncNumberingControlForToc,
+} from '../../content/formatters/base.js';
 import {
   hasPermission,
   requestPermission,
@@ -182,6 +185,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   if (messageNumberingSelect) {
     messageNumberingSelect.value = normalizeMessageNumbering(stored.messageNumbering);
+    syncNumberingControlForToc(messageNumberingSelect, stored.includeToc !== false);
   }
   if (filenameTemplateInput) {
     filenameTemplateInput.value = stored.filenameTemplate || DEFAULT_FILENAME_TEMPLATE;
@@ -270,7 +274,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (defaultIncludeToc) {
     defaultIncludeToc.addEventListener('change', () => {
-      chrome.storage.sync.set({ includeToc: defaultIncludeToc.checked });
+      const updates = { includeToc: defaultIncludeToc.checked };
+      if (messageNumberingSelect) {
+        const resolved = syncNumberingControlForToc(
+          messageNumberingSelect,
+          defaultIncludeToc.checked,
+        );
+        if (defaultIncludeToc.checked) {
+          updates.messageNumbering = resolved;
+        }
+      }
+      chrome.storage.sync.set(updates);
       showToast();
     });
   }

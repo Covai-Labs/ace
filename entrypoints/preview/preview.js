@@ -5,7 +5,11 @@ import { OpenWebUIFormatter } from '../../content/formatters/openwebui.js';
 import { HtmlFormatter } from '../../content/formatters/html.js';
 import { DocFormatter } from '../../content/formatters/doc.js';
 import { ImageFormatter } from '../../content/formatters/image.js';
-import { getPromptBreakIndices, isArticleConversation } from '../../content/formatters/base.js';
+import {
+  getPromptBreakIndices,
+  isArticleConversation,
+  syncNumberingControlForToc,
+} from '../../content/formatters/base.js';
 import {
   ContinuationFormatter,
   stripEncodedImages,
@@ -240,6 +244,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (previewNumberingSelect) {
     previewNumberingSelect.value = exportOptions.messageNumbering || 'off';
+    exportOptions.messageNumbering = syncNumberingControlForToc(
+      previewNumberingSelect,
+      exportOptions.includeToc !== false,
+    );
   }
   if (includeThinkingCheckbox) {
     includeThinkingCheckbox.checked = exportOptions.includeThinking !== false;
@@ -311,6 +319,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (changes.includeToc) {
           const tocEl = document.getElementById('include-toc-checkbox');
           if (tocEl) tocEl.checked = exportOptions.includeToc !== false;
+          if (previewNumberingSelect) {
+            exportOptions.messageNumbering = syncNumberingControlForToc(
+              previewNumberingSelect,
+              exportOptions.includeToc !== false,
+            );
+          }
         }
         if (changes.pageBreakPerPrompt) {
           const pbEl = document.getElementById('page-break-prompt-checkbox');
@@ -829,8 +843,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (includeTocCheckbox) {
     includeTocCheckbox.addEventListener('change', () => {
       exportOptions.includeToc = includeTocCheckbox.checked;
+      const updates = { includeToc: includeTocCheckbox.checked };
+      if (previewNumberingSelect) {
+        const resolved = syncNumberingControlForToc(
+          previewNumberingSelect,
+          includeTocCheckbox.checked,
+        );
+        exportOptions.messageNumbering = resolved;
+        if (includeTocCheckbox.checked) updates.messageNumbering = resolved;
+      }
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
-        chrome.storage.sync.set({ includeToc: includeTocCheckbox.checked });
+        chrome.storage.sync.set(updates);
       }
       recalculateContent();
     });

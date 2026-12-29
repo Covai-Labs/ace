@@ -1,4 +1,5 @@
 import { initI18n, applyI18n, t } from '../../content/utils/i18n.js';
+import { syncNumberingControlForToc } from '../../content/formatters/base.js';
 import {
   formatFilename,
   resolveConversationTitle,
@@ -426,8 +427,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     el.addEventListener('change', () => {
       storedSettings[key] = el.checked;
       updateOptionsSummary();
+      const updates = { [key]: el.checked };
+      if (key === 'includeToc' && popupNumberingSelect) {
+        const resolved = syncNumberingControlForToc(popupNumberingSelect, el.checked);
+        storedSettings.messageNumbering = resolved;
+        if (el.checked) updates.messageNumbering = resolved;
+      }
       if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
-        chrome.storage.sync.set({ [key]: el.checked });
+        chrome.storage.sync.set(updates);
       }
     });
   });
@@ -439,6 +446,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   const popupNumberingSelect = document.getElementById('popup-numbering-select');
   if (popupNumberingSelect) {
     popupNumberingSelect.value = storedSettings.messageNumbering || 'off';
+    const tocEnabled = storedSettings.includeToc !== false;
+    storedSettings.messageNumbering = syncNumberingControlForToc(popupNumberingSelect, tocEnabled);
     popupNumberingSelect.addEventListener('change', () => {
       storedSettings.messageNumbering = popupNumberingSelect.value;
       if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
@@ -479,6 +488,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         if (changes.includeToc) {
           storedSettings.includeToc = changes.includeToc.newValue !== false;
+          if (popupNumberingSelect) {
+            storedSettings.messageNumbering = syncNumberingControlForToc(
+              popupNumberingSelect,
+              storedSettings.includeToc,
+            );
+          }
         }
         if (changes.pageBreakPerPrompt) {
           storedSettings.pageBreakPerPrompt = changes.pageBreakPerPrompt.newValue === true;

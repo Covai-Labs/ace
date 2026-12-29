@@ -4,6 +4,7 @@ import {
   getTocItems,
   isArticleConversation,
   resolveConversationLink,
+  resolveMessageNumbering,
   shouldIncludeAttribution,
   shouldIncludeTimestamps,
   formatMessageTimestamp,
@@ -199,11 +200,12 @@ export class MarkdownFormatter extends ExportFormatter {
     output += `\n`;
 
     const isWebArticle = isArticleConversation(conversation);
-    const messageNumbers = getMessageNumbers(messages, options.messageNumbering);
     const showToc = Boolean(options?.includeToc) && !isWebArticle && messages.length > 0;
+    const effectiveNumbering = resolveMessageNumbering(options.messageNumbering, showToc);
+    const messageNumbers = getMessageNumbers(messages, effectiveNumbering);
     const tocItems = showToc
       ? getTocItems(messages, {
-          messageNumbering: options.messageNumbering,
+          messageNumbering: effectiveNumbering,
           includeTimestamps: shouldIncludeTimestamps(options),
           platform,
         })
