@@ -361,6 +361,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   let title = 'Untitled Chat';
   let initialFormat;
   let previewFilename = null;
+  let previewSourceTabId = null;
   let effectiveFilename = null;
 
   let htmlContent = '';
@@ -862,7 +863,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       recalculateContent();
     });
   }
-  const printIframe = () => {
+  const printIframe = async () => {
     if (!previewRendered) return;
     const cleanTitle = getCleanPdfTitle();
 
@@ -890,6 +891,63 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     } catch {
       // Ignore iframe style injection errors
+    }
+
+    // Execute native print in the source web tab process so the extension popup stays responsive.
+    try {
+      const api =
+        typeof browser !== 'undefined' ? browser : typeof chrome !== 'undefined' ? chrome : null;
+      const doc =
+        previewRendered.contentDocument ||
+        (previewRendered.contentWindow && previewRendered.contentWindow.document);
+      if (
+        doc?.documentElement &&
+        Number.isInteger(previewSourceTabId) &&
+        api?.tabs?.get &&
+        api?.scripting?.executeScript
+      ) {
+        const srcTab = await api.tabs.get(previewSourceTabId);
+        if (srcTab && /^https?:\/\//i.test(srcTab.url || '') && !srcTab.discarded) {
+          const printHtml = '<!DOCTYPE html>\n' + doc.documentElement.outerHTML;
+          await api.tabs.update(srcTab.id, { active: true });
+          if (Number.isInteger(srcTab.windowId) && api.windows?.update) {
+            await api.windows.update(srcTab.windowId, { focused: true }).catch(() => {});
+          }
+          await api.scripting.executeScript({
+            target: { tabId: srcTab.id },
+            func: (html, title) => {
+              document.getElementById('ace-isolated-print-frame')?.remove();
+              const frame = document.createElement('iframe');
+              frame.id = 'ace-isolated-print-frame';
+              frame.style.cssText =
+                'position:fixed;left:-9999px;top:0;width:800px;height:600px;border:0;opacity:0;pointer-events:none;';
+              frame.srcdoc = html;
+              frame.addEventListener('load', () => {
+                const prevTitle = document.title;
+                document.title = title;
+                const cleanup = () => {
+                  document.title = prevTitle;
+                  frame.remove();
+                };
+                frame.contentWindow?.addEventListener('afterprint', cleanup, { once: true });
+                setTimeout(() => {
+                  try {
+                    frame.contentWindow?.focus();
+                    frame.contentWindow?.print();
+                  } finally {
+                    setTimeout(cleanup, 2000);
+                  }
+                }, 50);
+              });
+              document.body.appendChild(frame);
+            },
+            args: [printHtml, cleanTitle],
+          });
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn('[Preview] Source-tab print unavailable, falling back:', err);
     }
 
     const previousDocumentTitle = document.title;
@@ -1142,6 +1200,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       'previewTitle',
       'previewFilename',
       'previewFormat',
+      'previewSourceTabId',
       'autoPrint',
       'autoDownloadPng',
       'highQualityPng',
@@ -1153,6 +1212,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     conversation = data.previewConversation || null;
     title = data.previewTitle || 'Untitled Chat';
     previewFilename = data.previewFilename || null;
+    previewSourceTabId = Number.isInteger(data.previewSourceTabId)
+      ? data.previewSourceTabId
+      : null;    
     initialFormat = data.previewFormat || 'markdown';
     const autoPrint = data.autoPrint || false;
     const autoDownloadPng = data.autoDownloadPng || false;
