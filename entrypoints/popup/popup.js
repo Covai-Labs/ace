@@ -598,6 +598,60 @@ document.addEventListener('DOMContentLoaded', async () => {
     return await chrome.tabs.sendMessage(tab.id, actionPayload);
   }
 
+  async function requestTopFramePreview(targetTab, actionPayload) {
+    let response;
+    let sourceTab = null;
+    try {
+      const before = await chrome.tabs.get(targetTab.id);
+      response = await chrome.tabs.sendMessage(targetTab.id, actionPayload, { frameId: 0 });
+      if (response?.success) {
+        const after = await chrome.tabs.get(targetTab.id).catch(() => null);
+        if (before.url === targetTab.url && after?.url === before.url) {
+          sourceTab = before;
+        }
+      }
+    } catch (err) {
+      logger.debug('Top-frame preview unavailable:', err);
+    }
+    return { response, sourceTab };
+  }
+
+  async function requestPreview(actionPayload) {
+    const targetTab = tab;
+    const targetFrameId = activeTargetFrameId;
+    let sourceTab = null;
+    let response;
+
+    // Only a response from the top frame may authorize print in the top-level page.
+    if (targetFrameId === null || targetFrameId === 0) {
+      ({ response, sourceTab } = await requestTopFramePreview(targetTab, actionPayload));
+    }
+
+    if (!response && typeof targetFrameId === 'number' && targetFrameId !== 0) {
+      try {
+        response = await chrome.tabs.sendMessage(targetTab.id, actionPayload, {
+          frameId: targetFrameId,
+        });
+      } catch (err) {
+        logger.debug('Selected preview frame unavailable:', err);
+      }
+    }
+    if (!response || response.error === 'No parser available') {
+      response = await chrome.tabs.sendMessage(targetTab.id, actionPayload);
+    }
+
+    const origin = getSourceTabOrigin(sourceTab);
+    return {
+      response,
+      source: {
+        previewSourceTabId: origin && Number.isInteger(sourceTab?.id) ? sourceTab.id : null,
+        previewSourceTabOrigin: origin,
+        previewSourceTabVerified: Boolean(origin && Number.isInteger(sourceTab?.id)),
+      },
+      targetTab,
+    };
+  }
+
   function scoreFrameReport(report) {
     if (!report || !report.available) return -1;
     let score = 0;
@@ -902,7 +956,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       if (format === 'pdf' || format === 'png') {
         const formatToRequest = format === 'pdf' ? 'html' : 'markdown';
-        const response = await sendTabMessage({
+        const { response, source, targetTab } = await requestPreview({
           action: 'COPY_CHAT',
           // The preview applies the attachments option itself, so it needs them all.
           includeAttachments: true,
@@ -916,11 +970,10 @@ document.addEventListener('DOMContentLoaded', async () => {
           await chrome.storage.local.set({
             previewConversation: response.conversation || null,
             previewContent: response.content,
-            previewTitle: response.conversation?.title || tab.title || 'Untitled Chat',
+            previewTitle: response.conversation?.title || targetTab.title || 'Untitled Chat',
             previewFilename: customFilename || null,
             previewFormat: format,
-            previewSourceTabId: Number.isInteger(tab?.id) ? tab.id : null,
-            previewSourceTabOrigin: getSourceTabOrigin(tab),
+            ...source,
             autoPrint: format === 'pdf',
             autoDownloadPng: format === 'png',
             highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,
@@ -1062,7 +1115,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     try {
       const formatToRequest = format === 'pdf' ? 'html' : format === 'png' ? 'markdown' : format;
-      const response = await sendTabMessage({
+      const { response, source, targetTab } = await requestPreview({
         action: 'COPY_CHAT',
         // The preview applies the attachments option itself, so it needs them all.
         includeAttachments: true,
@@ -1077,11 +1130,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         await chrome.storage.local.set({
           previewConversation: response.conversation || null,
           previewContent: response.content,
-          previewTitle: response.conversation?.title || tab.title || 'Untitled Chat',
+          previewTitle: response.conversation?.title || targetTab.title || 'Untitled Chat',
           previewFilename: customFilename || null,
           previewFormat: format,
-          previewSourceTabId: Number.isInteger(tab?.id) ? tab.id : null,
-          previewSourceTabOrigin: getSourceTabOrigin(tab),
+          ...source,
           autoPrint: false,
           autoDownloadPng: false,
           highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,
