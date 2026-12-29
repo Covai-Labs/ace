@@ -143,14 +143,15 @@ test('content script main() registers only one onMessage listener when invoked t
   }
 });
 
-test('content script re-initializes if runtime.id changes after a stale flag', async () => {
-  const env = setupBrowserGlobals({ runtimeId: 'old-ext-id' });
+test('content script re-initializes if previous context runtime becomes invalidated', async () => {
+  const env = setupBrowserGlobals({ runtimeId: 'ext-id-1' });
   try {
     const mod = await import('../entrypoints/content.js');
     mod.default.main();
     assert.equal(env.runtimeListeners.length, 1);
 
-    env.mockChrome.runtime.id = 'new-ext-id';
+    // Simulate the previous extension context being invalidated (runtime.id becomes unreadable)
+    env.mockChrome.runtime.id = undefined;
     mod.default.main();
     assert.equal(env.runtimeListeners.length, 2);
   } finally {

@@ -57,19 +57,21 @@ export default defineContentScript({
   runAt: 'document_idle',
   main() {
     if (typeof window !== 'undefined') {
-      let runtimeKey = true;
-      try {
-        if (typeof chrome !== 'undefined' && chrome.runtime?.id) {
-          runtimeKey = chrome.runtime.id;
-        }
-      } catch {
-        runtimeKey = true;
-      }
-      if (window.__aiExporterContentLoaded === runtimeKey) {
+      const prevGuard = window.__aiExporterContentGuard;
+      if (prevGuard && typeof prevGuard.isAlive === 'function' && prevGuard.isAlive()) {
         logger.debug('Content script already initialized in this frame; skipping duplicate init.');
         return;
       }
-      window.__aiExporterContentLoaded = runtimeKey;
+      const prevRuntime = typeof chrome !== 'undefined' ? chrome.runtime : undefined;
+      window.__aiExporterContentGuard = {
+        isAlive() {
+          try {
+            return Boolean(prevRuntime?.id);
+          } catch {
+            return false;
+          }
+        },
+      };
     }
 
     const isTopFrame = typeof window === 'undefined' || window.self === window.top;
