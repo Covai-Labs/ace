@@ -1,34 +1,199 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 
-const contentJsPath = path.resolve(process.cwd(), 'entrypoints/content.js');
-const backgroundJsPath = path.resolve(process.cwd(), 'entrypoints/background.js');
+function setupBrowserGlobals({ runtimeId = 'test-ext-id', tabs = [], sendMessageImpl } = {}) {
+  const runtimeListeners = [];
+  const installedListeners = [];
+  const executeScriptCalls = [];
+  const sendMessageCalls = [];
 
-test('content script guards against duplicate initialization in the same frame', () => {
-  const src = fs.readFileSync(contentJsPath, 'utf8');
-  assert.match(src, /if \(window\.__aiExporterContentLoaded\)/);
-  assert.match(src, /window\.__aiExporterContentLoaded = true;/);
-  // Guard must appear before the first message listener registration
-  const guardIdx = src.indexOf('window.__aiExporterContentLoaded');
-  const listenerIdx = src.indexOf('chrome.runtime.onMessage.addListener');
-  assert.ok(guardIdx > 0 && listenerIdx > guardIdx);
+  const mockDocument = {
+    readyState: 'complete',
+    body: { appendChild() {}, removeChild() {} },
+    createElement() {
+      return {
+        style: {},
+        setAttribute() {},
+        appendChild() {},
+        click() {},
+      };
+    },
+    addEventListener() {},
+    querySelector() {
+      return null;
+    },
+    querySelectorAll() {
+      return [];
+    },
+  };
+
+  const mockWindow = {
+    location: { href: 'https://example.com/' },
+    document: mockDocument,
+    self: null,
+    top: null,
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  mockWindow.self = mockWindow;
+  mockWindow.top = mockWindow;
+
+  const mockChrome = {
+    runtime: {
+      id: runtimeId,
+      getManifest() {
+        return { version: '1.31.0' };
+      },
+      setUninstallURL() {},
+      onMessage: {
+        addListener(fn) {
+          runtimeListeners.push(fn);
+        },
+        removeListener(fn) {
+          const idx = runtimeListeners.indexOf(fn);
+          if (idx >= 0) runtimeListeners.splice(idx, 1);
+        },
+      },
+      onInstalled: {
+        addListener(fn) {
+          installedListeners.push(fn);
+        },
+      },
+    },
+    storage: {
+      sync: {
+        async get() {
+          return {};
+        },
+        async remove() {},
+      },
+      local: {
+        async get() {
+          return {};
+        },
+        async set() {},
+        async remove() {},
+      },
+      onChanged: { addListener() {} },
+    },
+    tabs: {
+      async query() {
+        return tabs;
+      },
+      async sendMessage(tabId, message, options) {
+        sendMessageCalls.push({ tabId, message, options });
+        if (sendMessageImpl) return sendMessageImpl(tabId, message, options);
+        return undefined;
+      },
+    },
+    scripting: {
+      async executeScript(details) {
+        executeScriptCalls.push(details);
+        return [];
+      },
+    },
+  };
+
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const prevChrome = globalThis.chrome;
+  const prevDefineCS = globalThis.defineContentScript;
+  const prevDefineBG = globalThis.defineBackground;
+
+  globalThis.window = mockWindow;
+  globalThis.document = mockDocument;
+  globalThis.chrome = mockChrome;
+  globalThis.defineContentScript = (cfg) => cfg;
+  globalThis.defineBackground = (fn) => ({ main: fn });
+
+  return {
+    mockWindow,
+    mockChrome,
+    runtimeListeners,
+    installedListeners,
+    executeScriptCalls,
+    sendMessageCalls,
+    restore() {
+      globalThis.window = prevWindow;
+      globalThis.document = prevDocument;
+      globalThis.chrome = prevChrome;
+      globalThis.defineContentScript = prevDefineCS;
+      globalThis.defineBackground = prevDefineBG;
+    },
+  };
+}
+
+test('content script main() registers only one onMessage listener when invoked twice and answers PING', async () => {
+  const env = setupBrowserGlobals();
+  try {
+    const mod = await import('../entrypoints/content.js');
+    mod.default.main();
+    mod.default.main();
+
+    assert.equal(env.runtimeListeners.length, 1);
+
+    let reply = null;
+    const handled = env.runtimeListeners[0]({ action: 'PING' }, {}, (res) => {
+      reply = res;
+    });
+    assert.equal(handled, true);
+    assert.deepEqual(reply, { ok: true });
+  } finally {
+    env.restore();
+  }
 });
 
-test('content script responds to PING action', () => {
-  const src = fs.readFileSync(contentJsPath, 'utf8');
-  assert.match(
-    src,
-    /if \(request\.action === 'PING'\)\s*\{\s*sendResponse\(\{ ok: true \}\);\s*return true;\s*\}/,
-  );
+test('content script re-initializes if runtime.id changes after a stale flag', async () => {
+  const env = setupBrowserGlobals({ runtimeId: 'old-ext-id' });
+  try {
+    const mod = await import('../entrypoints/content.js');
+    mod.default.main();
+    assert.equal(env.runtimeListeners.length, 1);
+
+    env.mockChrome.runtime.id = 'new-ext-id';
+    mod.default.main();
+    assert.equal(env.runtimeListeners.length, 2);
+  } finally {
+    env.restore();
+  }
 });
 
-test('background onInstalled checks PING before injecting content script into existing tabs', () => {
-  const src = fs.readFileSync(backgroundJsPath, 'utf8');
-  const pingIdx = src.indexOf("action: 'PING'");
-  const injectIdx = src.indexOf("files: ['content-scripts/content.js']");
-  assert.ok(pingIdx > 0, 'background.js should send a PING before injecting on install/reload');
-  assert.ok(injectIdx > pingIdx, 'PING check must run before executeScript');
-  assert.match(src, /if \(pong\?\.ok\) return;/);
+test('background onInstalled skips executeScript when PING succeeds and injects when PING fails', async () => {
+  const env = setupBrowserGlobals({
+    tabs: [
+      { id: 101, url: 'https://gemini.google.com/app/abc' },
+      { id: 202, url: 'https://chatgpt.com/c/def' },
+    ],
+    sendMessageImpl: async (tabId, message) => {
+      if (message?.action === 'PING' && tabId === 101) {
+        return { ok: true };
+      }
+      throw new Error('Receiving end does not exist');
+    },
+  });
+
+  try {
+    const mod = await import('../entrypoints/background.js');
+    mod.default.main();
+    assert.equal(env.installedListeners.length, 1);
+
+    await env.installedListeners[0]({ reason: 'update' });
+
+    assert.deepEqual(
+      env.sendMessageCalls.map((c) => ({
+        tabId: c.tabId,
+        action: c.message.action,
+        options: c.options,
+      })),
+      [
+        { tabId: 101, action: 'PING', options: { frameId: 0 } },
+        { tabId: 202, action: 'PING', options: { frameId: 0 } },
+      ],
+    );
+    assert.equal(env.executeScriptCalls.length, 1);
+    assert.equal(env.executeScriptCalls[0].target.tabId, 202);
+    assert.deepEqual(env.executeScriptCalls[0].files, ['content-scripts/content.js']);
+  } finally {
+    env.restore();
+  }
 });
