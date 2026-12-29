@@ -1,5 +1,8 @@
 import { initI18n, applyI18n, t } from '../../content/utils/i18n.js';
-import { syncNumberingControlForToc } from '../../content/formatters/base.js';
+import {
+  normalizeMessageNumbering,
+  syncNumberingControlForToc,
+} from '../../content/formatters/base.js';
 import {
   formatFilename,
   resolveConversationTitle,
@@ -420,6 +423,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     optionsSummaryEl.textContent = enabled.length ? enabled.join(', ') : 'Default options';
   }
 
+  const popupNumberingSelect = document.getElementById('popup-numbering-select');
+  if (popupNumberingSelect) {
+    popupNumberingSelect.value = normalizeMessageNumbering(storedSettings.messageNumbering);
+    const tocEnabled = storedSettings.includeToc !== false;
+    storedSettings.messageNumbering = syncNumberingControlForToc(popupNumberingSelect, tocEnabled);
+    popupNumberingSelect.addEventListener('change', () => {
+      storedSettings.messageNumbering = popupNumberingSelect.value;
+      if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
+        chrome.storage.sync.set({ messageNumbering: popupNumberingSelect.value });
+      }
+    });
+  }
+
   popupOptionsSyncMap.forEach(([elId, key, defaultVal]) => {
     const el = document.getElementById(elId);
     if (!el) return;
@@ -442,19 +458,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     includeImagesCheckbox.addEventListener('change', updateOptionsSummary);
   }
   updateOptionsSummary();
-
-  const popupNumberingSelect = document.getElementById('popup-numbering-select');
-  if (popupNumberingSelect) {
-    popupNumberingSelect.value = storedSettings.messageNumbering || 'off';
-    const tocEnabled = storedSettings.includeToc !== false;
-    storedSettings.messageNumbering = syncNumberingControlForToc(popupNumberingSelect, tocEnabled);
-    popupNumberingSelect.addEventListener('change', () => {
-      storedSettings.messageNumbering = popupNumberingSelect.value;
-      if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
-        chrome.storage.sync.set({ messageNumbering: popupNumberingSelect.value });
-      }
-    });
-  }
 
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener(async (changes, areaName) => {
@@ -488,12 +491,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         if (changes.includeToc) {
           storedSettings.includeToc = changes.includeToc.newValue !== false;
-          if (popupNumberingSelect) {
-            storedSettings.messageNumbering = syncNumberingControlForToc(
-              popupNumberingSelect,
-              storedSettings.includeToc,
-            );
-          }
+          const tocCheckbox = document.getElementById('popup-include-toc');
+          if (tocCheckbox) tocCheckbox.checked = storedSettings.includeToc;
         }
         if (changes.pageBreakPerPrompt) {
           storedSettings.pageBreakPerPrompt = changes.pageBreakPerPrompt.newValue === true;
@@ -505,7 +504,18 @@ document.addEventListener('DOMContentLoaded', async () => {
           }
         }
         if (changes.messageNumbering) {
-          storedSettings.messageNumbering = changes.messageNumbering.newValue || 'off';
+          storedSettings.messageNumbering = normalizeMessageNumbering(
+            changes.messageNumbering.newValue,
+          );
+          if (popupNumberingSelect) {
+            popupNumberingSelect.value = storedSettings.messageNumbering;
+          }
+        }
+        if ((changes.includeToc || changes.messageNumbering) && popupNumberingSelect) {
+          storedSettings.messageNumbering = syncNumberingControlForToc(
+            popupNumberingSelect,
+            storedSettings.includeToc !== false,
+          );
         }
       }
     });

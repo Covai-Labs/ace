@@ -8,6 +8,7 @@ import { ImageFormatter } from '../../content/formatters/image.js';
 import {
   getPromptBreakIndices,
   isArticleConversation,
+  normalizeMessageNumbering,
   syncNumberingControlForToc,
 } from '../../content/formatters/base.js';
 import {
@@ -243,7 +244,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   if (previewNumberingSelect) {
-    previewNumberingSelect.value = exportOptions.messageNumbering || 'off';
+    previewNumberingSelect.value = normalizeMessageNumbering(exportOptions.messageNumbering);
     exportOptions.messageNumbering = syncNumberingControlForToc(
       previewNumberingSelect,
       exportOptions.includeToc !== false,
@@ -305,6 +306,9 @@ document.addEventListener('DOMContentLoaded', async () => {
           syncThemeToIframe(currentExportTheme);
         }
         if (changes.messageNumbering && previewNumberingSelect) {
+          exportOptions.messageNumbering = normalizeMessageNumbering(
+            changes.messageNumbering.newValue,
+          );
           previewNumberingSelect.value = exportOptions.messageNumbering;
         }
         if (changes.includeThinking && includeThinkingCheckbox) {
@@ -319,12 +323,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (changes.includeToc) {
           const tocEl = document.getElementById('include-toc-checkbox');
           if (tocEl) tocEl.checked = exportOptions.includeToc !== false;
-          if (previewNumberingSelect) {
-            exportOptions.messageNumbering = syncNumberingControlForToc(
-              previewNumberingSelect,
-              exportOptions.includeToc !== false,
-            );
-          }
+        }
+        if ((changes.includeToc || changes.messageNumbering) && previewNumberingSelect) {
+          exportOptions.messageNumbering = syncNumberingControlForToc(
+            previewNumberingSelect,
+            exportOptions.includeToc !== false,
+          );
         }
         if (changes.pageBreakPerPrompt) {
           const pbEl = document.getElementById('page-break-prompt-checkbox');

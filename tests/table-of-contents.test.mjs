@@ -300,6 +300,50 @@ test('MarkdownFormatter ToC anchors match exact heading slugs for non-GFM render
   }
 });
 
+test('MarkdownFormatter disambiguates consecutive same-role headings within a turn', () => {
+  const chat = {
+    title: 'Multi Response',
+    messages: [
+      { role: 'User', content: 'Question?' },
+      { role: 'Model', content: 'First response part.' },
+      { role: 'Model', content: 'Second response part.' },
+      { role: 'User', content: 'Follow up?' },
+      { role: 'Model', content: 'Final answer.' },
+    ],
+    metadata: { Source: 'Google Search AI' },
+  };
+  for (const mode of ['off', 'per-turn']) {
+    const output = new MarkdownFormatter().format(chat, {
+      includeToc: true,
+      messageNumbering: mode,
+    });
+    const headingSlugs = Array.from(output.matchAll(/^## (.+):$/gm), (m) =>
+      slugifyHeading(m[1]),
+    ).filter((s) => s !== 'table-of-contents');
+    const anchors = Array.from(output.matchAll(/\]\(#([^)]+)\)/g), (m) => m[1]);
+    assert.deepEqual(anchors, headingSlugs, `mode=${mode} anchors must match unique headings`);
+    assert.deepEqual(anchors, ['prompt-1', 'response-1', 'response-1-2', 'prompt-2', 'response-2']);
+    assert.ok(output.includes('## Response [1] (2):'));
+  }
+});
+
+test('MarkdownFormatter accounts for document title when allocating ToC anchors', () => {
+  const chat = {
+    title: 'Prompt 1',
+    messages: [
+      { role: 'User', content: 'Hello?' },
+      { role: 'ChatGPT', content: 'Hi there.' },
+    ],
+    metadata: { Source: 'ChatGPT' },
+  };
+  const output = new MarkdownFormatter().format(chat, {
+    includeToc: true,
+    messageNumbering: 'off',
+  });
+  const anchors = Array.from(output.matchAll(/\]\(#([^)]+)\)/g), (m) => m[1]);
+  assert.deepEqual(anchors, ['prompt-1-1', 'response-1']);
+});
+
 test('getTocItems preserves code comparisons and unmatched angle brackets', () => {
   const compMessages = [
     { role: 'User', content: 'Compare 1 < 2 and 3 > 1 in python' },

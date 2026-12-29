@@ -607,6 +607,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (changes.showContextMenu && showContextMenuCheckbox) {
           showContextMenuCheckbox.checked = changes.showContextMenu.newValue !== false;
         }
+        if (changes.includeToc && defaultIncludeToc) {
+          defaultIncludeToc.checked = changes.includeToc.newValue !== false;
+        }
+        if (changes.messageNumbering && messageNumberingSelect) {
+          messageNumberingSelect.value = normalizeMessageNumbering(
+            changes.messageNumbering.newValue,
+          );
+        }
+        if ((changes.includeToc || changes.messageNumbering) && messageNumberingSelect) {
+          syncNumberingControlForToc(
+            messageNumberingSelect,
+            defaultIncludeToc ? defaultIncludeToc.checked : true,
+          );
+        }
       }
       if (
         areaName === 'local' &&

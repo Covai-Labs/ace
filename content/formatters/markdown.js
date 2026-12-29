@@ -223,6 +223,21 @@ export class MarkdownFormatter extends ExportFormatter {
         : `Response${numberSuffix}${dateSuffix}`;
     };
 
+    const headingTexts = messages.map((msg, msgIndex) => headingTextFor(msg, msgIndex));
+    if (showToc) {
+      // Disambiguate duplicate message headings (e.g., consecutive assistant
+      // responses inside one turn) so non-GFM renderers still match ToC links.
+      const seenHeadings = new Map();
+      for (let i = 0; i < headingTexts.length; i++) {
+        const base = headingTexts[i];
+        const count = (seenHeadings.get(base) || 0) + 1;
+        seenHeadings.set(base, count);
+        if (count > 1) {
+          headingTexts[i] = `${base} (${count})`;
+        }
+      }
+    }
+
     if (showToc) {
       // Unique anchors, GitHub-style: first use bare, repeats get -1, -2.
       // Content headings consume slugs too (renderers number every heading
@@ -234,9 +249,10 @@ export class MarkdownFormatter extends ExportFormatter {
         slugCounts.set(base, seen + 1);
         return seen === 0 ? base : `${base}-${seen}`;
       };
+      uniqueSlug(title || 'AI Chat Export');
       uniqueSlug('Table of Contents');
       const anchors = tocItems.map((item) => {
-        const anchor = uniqueSlug(headingTextFor(messages[item.index], item.index));
+        const anchor = uniqueSlug(headingTexts[item.index]);
         const content = messages[item.index]?.content || '';
         for (const heading of extractContentHeadings(content)) {
           uniqueSlug(heading);
@@ -288,7 +304,7 @@ export class MarkdownFormatter extends ExportFormatter {
           output += '-----\n\n';
         }
         if (msg.role === 'User') seenPrompt = true;
-        output += `## ${headingTextFor(msg, msgIndex)}:\n`;
+        output += `## ${headingTexts[msgIndex]}:\n`;
         output += `${processedContent}\n\n`;
       }
     });
