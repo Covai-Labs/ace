@@ -912,8 +912,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             previewFilename: customFilename || null,
             previewFormat: format,
             previewSourceTabId: Number.isInteger(tab?.id) ? tab.id : null,
-            autoPrint: format === 'pdf', // previewBtn içinde: false
-            autoDownloadPng: format === 'png', // previewBtn içinde: false
+            autoPrint: format === 'pdf', 
+            autoDownloadPng: format === 'png',
             highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,
             splitLongPng: pngSplitCheckbox ? pngSplitCheckbox.checked : false,
             includeImages: includeImagesCheckbox ? includeImagesCheckbox.checked : true,
