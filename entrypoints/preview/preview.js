@@ -186,12 +186,12 @@ async function printInSourceTab(html, title, expectedOrigin) {
   const frameId = 'ace-isolated-print-frame';
   const matchesOrigin = () => window.location.origin === expectedOrigin;
 
-  if (!matchesOrigin()) return false;
+  if (!matchesOrigin()) return 'fallback';
   const deadline = Date.now() + 60000;
   while (document.getElementById(frameId)) {
     if (Date.now() >= deadline) return 'busy';
     await new Promise((resolve) => setTimeout(resolve, 250));
-    if (!matchesOrigin()) return false;
+    if (!matchesOrigin()) return 'fallback';
   }
 
   const frame = document.createElement('iframe');
@@ -205,6 +205,7 @@ async function printInSourceTab(html, title, expectedOrigin) {
   let cleaned = false;
   let loadTimer;
   let printWindow;
+  let printReturned = false;
   const cleanup = () => {
     if (cleaned) return;
     cleaned = true;
@@ -212,8 +213,22 @@ async function printInSourceTab(html, title, expectedOrigin) {
     printWindow?.removeEventListener('afterprint', cleanup);
     window.removeEventListener('afterprint', cleanup);
     if (previousTitle !== null && document.title === title) document.title = previousTitle;
+    frame.removeEventListener('ace-reset-source-print', resetPrint);
     frame.remove();
   };
+
+  function resetPrint() {
+    // Do not remove a frame while native print is still active.
+    if (
+      !printReturned ||
+      printWindow?.matchMedia('print').matches ||
+      window.matchMedia('print').matches
+    )
+      return;
+    cleanup();
+  }
+
+  frame.addEventListener('ace-reset-source-print', resetPrint);
 
   async function loadFrame() {
     const loaded = new Promise((resolve) => {
@@ -273,25 +288,35 @@ async function printInSourceTab(html, title, expectedOrigin) {
     await new Promise((resolve) => setTimeout(resolve, 50));
     if (cleaned || !frame.isConnected || !matchesOrigin()) {
       cleanup();
-      return false;
+      return 'fallback';
     }
     printWindow.focus();
     printWindow.print();
-    // afterprint owns cleanup; a fixed timeout could remove an active native dialog.
-    return true;
+    printReturned = true;
+    // afterprint owns automatic cleanup. A user may reset a stale frame after the dialog closes.
+    return 'printed';
   }
 
   try {
-    if (!(await loadFrame())) return false;
-    if (!(await preparePrintDocument())) return false;
+    if (!(await loadFrame())) return 'fallback';
+    if (!(await preparePrintDocument())) return 'fallback';
     return await triggerNativePrint();
   } catch (err) {
     console.warn('[ACE] Isolated print unavailable:', err);
     cleanup();
-    return false;
+    return 'fallback';
   } finally {
     if (previousTitle === null || cleaned) cleanup();
   }
+}
+
+// Runs in the source tab only after the user confirms that native print has closed.
+function resetSourcePrint(expectedOrigin) {
+  if (window.location.origin !== expectedOrigin) return false;
+  const frame = document.getElementById('ace-isolated-print-frame');
+  if (!frame) return true;
+  frame.dispatchEvent(new Event('ace-reset-source-print'));
+  return !frame.isConnected;
 }
 
 function applyTheme(theme, targetDoc = document) {
@@ -1096,36 +1121,76 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   };
 
+  const hasSourcePrintApi = (api) =>
+    Boolean(
+      api?.tabs?.get && api.tabs.getCurrent && api.tabs.update && api.scripting?.executeScript,
+    );
+
+  /** @returns {'printed' | 'busy' | 'fallback' | 'unknown'} */
+  const getSourcePrintResult = (result) => {
+    switch (result) {
+      case 'printed':
+      case 'busy':
+      case 'fallback':
+        return result;
+      default:
+        return 'unknown';
+    }
+  };
+
+  /** @returns {Promise<'printed' | 'busy' | 'fallback' | 'unknown'>} */
   const tryPrintViaSourceTab = async (doc, cleanTitle) => {
     const api = getPrintApi();
+    if (!hasSourcePrintApi(api)) return 'fallback';
     if (!doc?.documentElement || !Number.isInteger(previewSourceTabId) || !previewSourceTabOrigin) {
-      return false;
+      return 'fallback';
     }
     let previewTab;
-    let result = false;
+    let dispatched = false;
+    let result = 'fallback';
     try {
       const srcTab = await api.tabs.get(previewSourceTabId);
-      if (!isMatchingSourceTab(srcTab) || !api.scripting?.executeScript) return false;
+      if (!isMatchingSourceTab(srcTab)) return 'fallback';
       const printHtml = createSourcePrintHtml(doc);
-      if (!printHtml) return false;
+      if (!printHtml) return 'fallback';
       previewTab = await api.tabs.getCurrent();
-      if (!Number.isInteger(previewTab?.id)) return false;
+      if (!Number.isInteger(previewTab?.id)) return 'fallback';
 
       // Native print must run after the source tab gains focus.
       await activatePrintTab(api, srcTab);
+      dispatched = true;
       const [injectionResult] = await api.scripting.executeScript({
         target: { tabId: srcTab.id, frameIds: [0] },
         func: printInSourceTab,
         args: [printHtml, cleanTitle, previewSourceTabOrigin],
       });
-      result = injectionResult?.result;
+      result = getSourcePrintResult(injectionResult?.result);
       return result;
     } catch (err) {
-      console.warn('[Preview] Source-tab print unavailable, falling back:', err);
-      return false;
+      console.warn('[Preview] Source-tab print unavailable:', err);
+      // A rejected response does not prove that native print never started.
+      result = dispatched ? 'unknown' : 'fallback';
+      return result;
     } finally {
-      // Busy requests also return focus, without starting a second print dialog.
-      if (result !== true) await restorePreviewFocus(api, previewTab);
+      if (result !== 'printed') await restorePreviewFocus(api, previewTab);
+    }
+  };
+
+  const recoverSourcePrint = async () => {
+    const api = getPrintApi();
+    if (!hasSourcePrintApi(api)) return false;
+    try {
+      const srcTab = await api.tabs.get(previewSourceTabId);
+      if (!isMatchingSourceTab(srcTab)) return false;
+      const [injectionResult] = await api.scripting.executeScript({
+        target: { tabId: srcTab.id, frameIds: [0] },
+        func: resetSourcePrint,
+        args: [previewSourceTabOrigin],
+      });
+      return injectionResult?.result === true;
+    } catch (err) {
+      console.warn('[Preview] Source-tab print reset unavailable:', err);
+      return false;
     }
   };
 
@@ -1179,24 +1244,50 @@ document.addEventListener('DOMContentLoaded', async () => {
     }, 1000);
   };
 
+  const offerPrintRecovery = async (cleanTitle) => {
+    const confirmed = window.confirm(
+      'A previous print request may still be active. Close any native print dialog before you continue. Reset the source print and print in this preview instead?',
+    );
+    if (!confirmed) return;
+    if (await recoverSourcePrint()) {
+      printPreviewFallback(cleanTitle);
+      return;
+    }
+    if (
+      window.confirm(
+        'Could not verify the source print state. Close any print dialog and reload the source tab before you continue. Print in this preview anyway?',
+      )
+    ) {
+      printPreviewFallback(cleanTitle);
+    }
+  };
+
   const runPrint = async () => {
     if (!previewRendered) return;
     const cleanTitle = getCleanPdfTitle();
     preparePreviewPrint(cleanTitle);
 
     // Execute native print in the matching source web tab origin so the extension popup stays responsive.
-    let result;
+    let doc;
     try {
-      result = await tryPrintViaSourceTab(previewRendered.contentDocument, cleanTitle);
+      doc = previewRendered.contentDocument;
     } catch (err) {
-      console.warn('[Preview] Source-tab print unavailable, falling back:', err);
-    }
-    if (result === true) return;
-    if (result === 'busy') {
-      console.warn('[Preview] Another source-tab print is still active; please retry.');
+      console.warn('[Preview] Print document unavailable:', err);
+      printPreviewFallback(cleanTitle);
       return;
     }
-    printPreviewFallback(cleanTitle);
+    const result = await tryPrintViaSourceTab(doc, cleanTitle);
+    switch (result) {
+      case 'printed':
+        return;
+      case 'busy':
+      case 'unknown':
+        await offerPrintRecovery(cleanTitle);
+        return;
+      case 'fallback':
+        printPreviewFallback(cleanTitle);
+        return;
+    }
   };
 
   let printInProgress = false;
