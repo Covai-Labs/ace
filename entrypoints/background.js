@@ -658,6 +658,39 @@ export default defineBackground(() => {
     }
   }
 
+  async function requestPreview(tab, payload) {
+    let response;
+    let sourceOrigin = null;
+    try {
+      const before = await chrome.tabs.get(tab.id);
+      response = await chrome.tabs.sendMessage(tab.id, payload, { frameId: 0 });
+      if (response?.success) {
+        const after = await chrome.tabs.get(tab.id).catch(() => null);
+        if (
+          before.url === tab.url &&
+          after?.url === before.url &&
+          /^https?:\/\//i.test(before.url)
+        ) {
+          sourceOrigin = new URL(before.url).origin;
+        }
+      }
+    } catch (err) {
+      console.warn('[AI Exporter Background] Top-frame preview unavailable:', err);
+    }
+
+    if (!response || response.error === 'No parser available') {
+      // The broadcast may return a subframe response. Do not authorize a top-frame print.
+      response = await chrome.tabs.sendMessage(tab.id, payload);
+    }
+
+    return {
+      response,
+      previewSourceTabId: sourceOrigin && Number.isInteger(tab.id) ? tab.id : null,
+      previewSourceTabOrigin: sourceOrigin,
+      previewSourceTabVerified: Boolean(sourceOrigin && Number.isInteger(tab.id)),
+    };
+  }
+
   async function handleCommand(
     command,
     previewPath = 'preview.html',
@@ -704,14 +737,15 @@ export default defineBackground(() => {
           // Use defaults
         }
 
-        const response = await chrome.tabs.sendMessage(tab.id, {
-          action: 'COPY_CHAT',
-          // The preview applies the attachments option itself, so it needs them all.
-          includeAttachments: true,
-          format: format === 'pdf' ? 'html' : 'markdown',
-          parserMode,
-          articleEngine,
-        });
+        const { response, previewSourceTabId, previewSourceTabOrigin, previewSourceTabVerified } =
+          await requestPreview(tab, {
+            action: 'COPY_CHAT',
+            // The preview applies the attachments option itself, so it needs them all.
+            includeAttachments: true,
+            format: format === 'pdf' ? 'html' : 'markdown',
+            parserMode,
+            articleEngine,
+          });
         if (response && response.success) {
           await chrome.storage.local.set({
             previewConversation: response.conversation || null,
@@ -719,6 +753,9 @@ export default defineBackground(() => {
             previewTitle: tab.title || 'AI Conversation',
             previewFormat: format,
             previewFilename: null,
+            previewSourceTabId,
+            previewSourceTabOrigin,
+            previewSourceTabVerified,
             autoPrint: format === 'pdf',
             autoDownloadPng: format === 'png',
           });
