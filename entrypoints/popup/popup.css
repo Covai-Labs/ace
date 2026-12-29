@@ -2,7 +2,7 @@
 
 body {
   width: 440px;
-  max-width: 100%;
+  min-width: 440px;
   min-height: 440px;
   font-family:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -722,28 +722,28 @@ select:focus {
   color: var(--text-primary);
 }
 
-@media (max-width: 439px), (pointer: coarse) {
-  body {
-    width: 100%;
-    min-height: 100dvh;
-  }
+html.is-android body {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 100dvh;
+}
 
-  .status {
-    max-width: 160px;
-  }
+html.is-android .status {
+  max-width: 160px;
+}
 
-  .icon-btn {
-    width: 36px;
-    height: 36px;
-  }
+html.is-android .icon-btn {
+  width: 36px;
+  height: 36px;
+}
 
-  .primary-btn,
-  .secondary-btn {
-    min-height: 44px;
-  }
+html.is-android .primary-btn,
+html.is-android .secondary-btn {
+  min-height: 44px;
+}
 
-  .tab-kbd,
-  .btn-kbd {
-    display: none;
-  }
+html.is-android .tab-kbd,
+html.is-android .btn-kbd {
+  display: none;
 }

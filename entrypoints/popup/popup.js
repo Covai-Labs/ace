@@ -78,6 +78,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (window.self !== window.top) {
     document.documentElement.classList.add('in-iframe');
   }
+  if (/Android/i.test(navigator.userAgent || '')) {
+    document.documentElement.classList.add('is-android');
+  }
 
   // Initialize localization & tooltips
   await initI18n();
@@ -284,6 +287,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     return /Android/i.test(navigator.userAgent || '');
   })();
+
+  if (isAndroidRuntime) {
+    document.documentElement.classList.add('is-android');
+  }
 
   const mobileBanner = document.getElementById('mobile-experimental-banner');
   const mobileDismissBtn = document.getElementById('mobile-notice-dismiss');
