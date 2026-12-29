@@ -235,20 +235,33 @@ export default defineBackground(() => {
       await syncSidePanelBehavior();
       await setupContextMenus();
 
-      // Inject content script into existing tabs on install/reload
+      // Inject content script into existing tabs on install/reload (skip if already active)
       if (typeof chrome !== 'undefined' && chrome.scripting?.executeScript && chrome.tabs?.query) {
         try {
           const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
-          for (const t of tabs) {
-            if (t.id) {
-              chrome.scripting
+          await Promise.allSettled(
+            tabs.map(async (t) => {
+              if (!t.id) return;
+              if (typeof chrome.tabs.sendMessage === 'function') {
+                try {
+                  const pong = await chrome.tabs.sendMessage(
+                    t.id,
+                    { action: 'PING' },
+                    { frameId: 0 },
+                  );
+                  if (pong?.ok) return;
+                } catch {
+                  // Content script is not active in the top frame yet — inject below.
+                }
+              }
+              await chrome.scripting
                 .executeScript({
                   target: { tabId: t.id },
                   files: ['content-scripts/content.js'],
                 })
                 .catch(() => {});
-            }
-          }
+            }),
+          );
         } catch (e) {
           console.warn('[AI Exporter Background] Failed to inject content script on install:', e);
         }

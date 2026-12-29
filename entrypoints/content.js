@@ -56,6 +56,24 @@ export default defineContentScript({
   allFrames: true,
   runAt: 'document_idle',
   main() {
+    if (typeof window !== 'undefined') {
+      const prevGuard = window.__aiExporterContentGuard;
+      if (prevGuard && typeof prevGuard.isAlive === 'function' && prevGuard.isAlive()) {
+        logger.debug('Content script already initialized in this frame; skipping duplicate init.');
+        return;
+      }
+      const prevRuntime = typeof chrome !== 'undefined' ? chrome.runtime : undefined;
+      window.__aiExporterContentGuard = {
+        isAlive() {
+          try {
+            return Boolean(prevRuntime?.id);
+          } catch {
+            return false;
+          }
+        },
+      };
+    }
+
     const isTopFrame = typeof window === 'undefined' || window.self === window.top;
     logger.debug(`Script initialized on: ${window.location.href} (isTopFrame: ${isTopFrame})`);
 
@@ -387,6 +405,11 @@ export default defineContentScript({
         logger.debug(
           `Message received: action=${request.action} on frame=${currentFrameIsTop ? 'TOP' : 'IFRAME'}`,
         );
+
+        if (request.action === 'PING') {
+          sendResponse({ ok: true });
+          return true;
+        }
 
         if (request.action === 'CLEAR_CACHE') {
           parseCache = null;
