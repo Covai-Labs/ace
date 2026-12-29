@@ -1,5 +1,9 @@
 import { initI18n, applyI18n, t } from '../../content/utils/i18n.js';
 import {
+  normalizeMessageNumbering,
+  syncNumberingControlForToc,
+} from '../../content/formatters/base.js';
+import {
   formatFilename,
   resolveConversationTitle,
   DEFAULT_FILENAME_TEMPLATE,
@@ -419,26 +423,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     optionsSummaryEl.textContent = enabled.length ? enabled.join(', ') : 'Default options';
   }
 
-  popupOptionsSyncMap.forEach(([elId, key, defaultVal]) => {
-    const el = document.getElementById(elId);
-    if (!el) return;
-    el.checked = storedSettings[key] !== undefined ? Boolean(storedSettings[key]) : defaultVal;
-    el.addEventListener('change', () => {
-      storedSettings[key] = el.checked;
-      updateOptionsSummary();
-      if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
-        chrome.storage.sync.set({ [key]: el.checked });
-      }
-    });
-  });
-  if (includeImagesCheckbox) {
-    includeImagesCheckbox.addEventListener('change', updateOptionsSummary);
-  }
-  updateOptionsSummary();
-
   const popupNumberingSelect = document.getElementById('popup-numbering-select');
   if (popupNumberingSelect) {
-    popupNumberingSelect.value = storedSettings.messageNumbering || 'off';
+    popupNumberingSelect.value = normalizeMessageNumbering(storedSettings.messageNumbering);
+    const tocEnabled = storedSettings.includeToc !== false;
+    storedSettings.messageNumbering = syncNumberingControlForToc(popupNumberingSelect, tocEnabled);
     popupNumberingSelect.addEventListener('change', () => {
       storedSettings.messageNumbering = popupNumberingSelect.value;
       if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
@@ -446,6 +435,29 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
   }
+
+  popupOptionsSyncMap.forEach(([elId, key, defaultVal]) => {
+    const el = document.getElementById(elId);
+    if (!el) return;
+    el.checked = storedSettings[key] !== undefined ? Boolean(storedSettings[key]) : defaultVal;
+    el.addEventListener('change', () => {
+      storedSettings[key] = el.checked;
+      updateOptionsSummary();
+      const updates = { [key]: el.checked };
+      if (key === 'includeToc' && popupNumberingSelect) {
+        const resolved = syncNumberingControlForToc(popupNumberingSelect, el.checked);
+        storedSettings.messageNumbering = resolved;
+        if (el.checked) updates.messageNumbering = resolved;
+      }
+      if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
+        chrome.storage.sync.set(updates);
+      }
+    });
+  });
+  if (includeImagesCheckbox) {
+    includeImagesCheckbox.addEventListener('change', updateOptionsSummary);
+  }
+  updateOptionsSummary();
 
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener(async (changes, areaName) => {
@@ -479,6 +491,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
         if (changes.includeToc) {
           storedSettings.includeToc = changes.includeToc.newValue !== false;
+          const tocCheckbox = document.getElementById('popup-include-toc');
+          if (tocCheckbox) tocCheckbox.checked = storedSettings.includeToc;
         }
         if (changes.pageBreakPerPrompt) {
           storedSettings.pageBreakPerPrompt = changes.pageBreakPerPrompt.newValue === true;
@@ -490,7 +504,18 @@ document.addEventListener('DOMContentLoaded', async () => {
           }
         }
         if (changes.messageNumbering) {
-          storedSettings.messageNumbering = changes.messageNumbering.newValue || 'off';
+          storedSettings.messageNumbering = normalizeMessageNumbering(
+            changes.messageNumbering.newValue,
+          );
+          if (popupNumberingSelect) {
+            popupNumberingSelect.value = storedSettings.messageNumbering;
+          }
+        }
+        if ((changes.includeToc || changes.messageNumbering) && popupNumberingSelect) {
+          storedSettings.messageNumbering = syncNumberingControlForToc(
+            popupNumberingSelect,
+            storedSettings.includeToc !== false,
+          );
         }
       }
     });

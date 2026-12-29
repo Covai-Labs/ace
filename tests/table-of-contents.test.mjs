@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseHTML } from 'linkedom';
-import { getTocItems, slugifyHeading } from '../content/formatters/base.js';
+import {
+  getTocItems,
+  resolveMessageNumbering,
+  slugifyHeading,
+  syncNumberingControlForToc,
+} from '../content/formatters/base.js';
 import { MarkdownFormatter } from '../content/formatters/markdown.js';
 import { HtmlFormatter } from '../content/formatters/html.js';
 import { DocFormatter } from '../content/formatters/doc.js';
@@ -89,27 +94,30 @@ test('MarkdownFormatter emits a linked ToC with dates when enabled', () => {
   assert.ok(!article.includes('## Table of Contents'));
 });
 
-test('MarkdownFormatter deduplicates anchors with numbering off', () => {
+test('MarkdownFormatter enables per-turn numbering when ToC is on and numbering is off', () => {
   const multi = {
     title: 'Multi',
     messages: [
       { role: 'User', content: 'First?' },
-      { role: 'ChatGPT', content: '## Prompt\n\nNot a real prompt heading.' },
+      { role: 'ChatGPT', content: '## Prompt [2]\n\nNot a real prompt heading.' },
       { role: 'User', content: 'Second?' },
       { role: 'ChatGPT', content: 'Done.' },
     ],
     metadata: { Source: 'ChatGPT' },
   };
-  const output = new MarkdownFormatter().format(multi, { includeToc: true });
+  const output = new MarkdownFormatter().format(multi, {
+    includeToc: true,
+    messageNumbering: 'off',
+  });
   const anchors = Array.from(output.matchAll(/\]\(#([^)]+)\)/g), (m) => m[1]);
-  // Four message links, all unique, GitHub-style -1/-2 suffixes. The content
-  // `## Prompt` consumes prompt-1 exactly as renderers number it, so the
-  // third message correctly lands on prompt-2…
   assert.equal(anchors.length, 4);
   assert.equal(new Set(anchors).size, 4);
-  assert.deepEqual(anchors, ['prompt', 'response', 'prompt-2', 'response-1']);
-  // …and the content heading consumed its own slug without stealing a link.
-  assert.ok(output.includes('## Prompt\n\nNot a real prompt heading.'));
+  // Content heading `## Prompt [2]` consumes prompt-2, so turn 2's prompt lands on prompt-2-1.
+  assert.deepEqual(anchors, ['prompt-1', 'response-1', 'prompt-2-1', 'response-2']);
+  assert.ok(output.includes('## Prompt [1]:\nFirst?'));
+  assert.ok(output.includes('## Response [1]:\n## Prompt [2]'));
+  assert.ok(output.includes('## Prompt [2]:\nSecond?'));
+  assert.ok(output.includes('## Response [2]:\nDone.'));
 });
 
 test('MarkdownFormatter flattens links and escapes brackets in ToC text', () => {
@@ -204,16 +212,18 @@ test('MarkdownFormatter ignores headings inside fenced code blocks', () => {
     title: 'Fenced',
     messages: [
       { role: 'User', content: 'First?' },
-      { role: 'ChatGPT', content: '```markdown\n## Prompt\n```\n~~~python\n## Response\n~~~' },
+      {
+        role: 'ChatGPT',
+        content: '```markdown\n## Prompt [2]\n```\n~~~python\n## Response [2]\n~~~',
+      },
       { role: 'User', content: 'Second?' },
     ],
     metadata: { Source: 'ChatGPT' },
   };
   const output = new MarkdownFormatter().format(fenced, { includeToc: true });
   const anchors = Array.from(output.matchAll(/\]\(#([^)]+)\)/g), (m) => m[1]);
-  // The fenced ## Prompt and ## Response must NOT steal slugs.
-  // Second user message should get prompt-1, not prompt-2.
-  assert.deepEqual(anchors, ['prompt', 'response', 'prompt-1']);
+  // The fenced ## Prompt [2] and ## Response [2] must NOT steal slugs.
+  assert.deepEqual(anchors, ['prompt-1', 'response-1', 'prompt-2']);
 });
 
 test('MarkdownFormatter accounts for indented ATX headings', () => {
@@ -221,16 +231,117 @@ test('MarkdownFormatter accounts for indented ATX headings', () => {
     title: 'Indented',
     messages: [
       { role: 'User', content: 'First?' },
-      { role: 'ChatGPT', content: '   ## Prompt\n\nIndented prompt heading.' },
+      { role: 'ChatGPT', content: '   ## Prompt [2]\n\nIndented prompt heading.' },
       { role: 'User', content: 'Second?' },
     ],
     metadata: { Source: 'ChatGPT' },
   };
   const output = new MarkdownFormatter().format(indented, { includeToc: true });
   const anchors = Array.from(output.matchAll(/\]\(#([^)]+)\)/g), (m) => m[1]);
-  // The indented `   ## Prompt` is a valid CommonMark heading and consumes prompt-1.
-  // The second user message therefore receives prompt-2.
-  assert.deepEqual(anchors, ['prompt', 'response', 'prompt-2']);
+  // The indented `   ## Prompt [2]` is a valid CommonMark heading and consumes prompt-2.
+  assert.deepEqual(anchors, ['prompt-1', 'response-1', 'prompt-2-1']);
+});
+
+test('resolveMessageNumbering upgrades off to per-turn only when ToC is enabled', () => {
+  assert.equal(resolveMessageNumbering('off', true), 'per-turn');
+  assert.equal(resolveMessageNumbering(undefined, true), 'per-turn');
+  assert.equal(resolveMessageNumbering('per-turn', true), 'per-turn');
+  assert.equal(resolveMessageNumbering('per-message', true), 'per-message');
+  assert.equal(resolveMessageNumbering('off', false), 'off');
+  assert.equal(resolveMessageNumbering('per-message', false), 'per-message');
+});
+
+test('syncNumberingControlForToc disables off option and preserves per-message when ToC is on', () => {
+  const offOption = { disabled: false };
+  const select = {
+    value: 'off',
+    querySelector(selector) {
+      return selector === 'option[value="off"]' ? offOption : null;
+    },
+  };
+
+  assert.equal(syncNumberingControlForToc(select, true), 'per-turn');
+  assert.equal(select.value, 'per-turn');
+  assert.equal(offOption.disabled, true);
+
+  select.value = 'per-message';
+  assert.equal(syncNumberingControlForToc(select, true), 'per-message');
+  assert.equal(select.value, 'per-message');
+  assert.equal(offOption.disabled, true);
+
+  assert.equal(syncNumberingControlForToc(select, false), 'per-message');
+  assert.equal(offOption.disabled, false);
+});
+
+test('MarkdownFormatter ToC anchors match exact heading slugs for non-GFM renderers', () => {
+  const chat = {
+    title: 'Google Search AI',
+    messages: [
+      { role: 'User', content: 'First question?' },
+      { role: 'Model', content: 'First answer.' },
+      { role: 'User', content: 'Show with code' },
+      { role: 'Model', content: 'Here is the code.' },
+      { role: 'User', content: 'Follow up?' },
+      { role: 'Model', content: 'Final answer.' },
+    ],
+    metadata: { Source: 'Google Search AI' },
+  };
+  for (const mode of ['off', 'per-turn', 'per-message']) {
+    const output = new MarkdownFormatter().format(chat, {
+      includeToc: true,
+      messageNumbering: mode,
+    });
+    const headingSlugs = Array.from(output.matchAll(/^## (.+):$/gm), (m) =>
+      slugifyHeading(m[1]),
+    ).filter((s) => s !== 'table-of-contents');
+    const anchors = Array.from(output.matchAll(/\]\(#([^)]+)\)/g), (m) => m[1]);
+    assert.deepEqual(anchors, headingSlugs, `mode=${mode} anchors must match unique heading slugs`);
+    assert.equal(new Set(headingSlugs).size, chat.messages.length, `mode=${mode} headings unique`);
+  }
+});
+
+test('MarkdownFormatter disambiguates consecutive same-role headings within a turn', () => {
+  const chat = {
+    title: 'Multi Response',
+    messages: [
+      { role: 'User', content: 'Question?' },
+      { role: 'Model', content: 'First response part.' },
+      { role: 'Model', content: 'Second response part.' },
+      { role: 'User', content: 'Follow up?' },
+      { role: 'Model', content: 'Final answer.' },
+    ],
+    metadata: { Source: 'Google Search AI' },
+  };
+  for (const mode of ['off', 'per-turn']) {
+    const output = new MarkdownFormatter().format(chat, {
+      includeToc: true,
+      messageNumbering: mode,
+    });
+    const headingSlugs = Array.from(output.matchAll(/^## (.+):$/gm), (m) =>
+      slugifyHeading(m[1]),
+    ).filter((s) => s !== 'table-of-contents');
+    const anchors = Array.from(output.matchAll(/\]\(#([^)]+)\)/g), (m) => m[1]);
+    assert.deepEqual(anchors, headingSlugs, `mode=${mode} anchors must match unique headings`);
+    assert.deepEqual(anchors, ['prompt-1', 'response-1', 'response-1-2', 'prompt-2', 'response-2']);
+    assert.ok(output.includes('## Response [1] (2):'));
+  }
+});
+
+test('MarkdownFormatter accounts for document title when allocating ToC anchors', () => {
+  const chat = {
+    title: 'Prompt 1',
+    messages: [
+      { role: 'User', content: 'Hello?' },
+      { role: 'ChatGPT', content: 'Hi there.' },
+    ],
+    metadata: { Source: 'ChatGPT' },
+  };
+  const output = new MarkdownFormatter().format(chat, {
+    includeToc: true,
+    messageNumbering: 'off',
+  });
+  const anchors = Array.from(output.matchAll(/\]\(#([^)]+)\)/g), (m) => m[1]);
+  assert.deepEqual(anchors, ['prompt-1-1', 'response-1']);
 });
 
 test('getTocItems preserves code comparisons and unmatched angle brackets', () => {

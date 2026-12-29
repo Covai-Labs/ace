@@ -31,6 +31,39 @@ export function normalizeMessageNumbering(value) {
 }
 
 /**
+ * Resolves the effective message numbering mode.
+ * When Table of Contents is enabled, 'off' falls back to 'per-turn' so every
+ * exported Markdown heading gets a unique anchor across all renderers.
+ * @param {unknown} mode
+ * @param {boolean} includeToc
+ * @returns {'off'|'per-message'|'per-turn'}
+ */
+export function resolveMessageNumbering(mode, includeToc) {
+  const normalized = normalizeMessageNumbering(mode);
+  if (includeToc && normalized === 'off') return 'per-turn';
+  return normalized;
+}
+
+/**
+ * Keeps a numbering <select> consistent with the Table of Contents toggle:
+ * disables "off" while ToC is enabled and upgrades an "off" value to "per-turn".
+ * @param {HTMLSelectElement|null|undefined} selectEl
+ * @param {boolean} includeToc
+ * @returns {'off'|'per-message'|'per-turn'}
+ */
+export function syncNumberingControlForToc(selectEl, includeToc) {
+  const offOption = selectEl?.querySelector?.('option[value="off"]');
+  if (offOption) {
+    offOption.disabled = Boolean(includeToc);
+  }
+  const resolved = resolveMessageNumbering(selectEl?.value, includeToc);
+  if (selectEl && selectEl.value !== resolved) {
+    selectEl.value = resolved;
+  }
+  return resolved;
+}
+
+/**
  * Returns display numbers for all messages in a single pass.
  * @param {Array<{role?: string}>} messages
  * @param {'off'|'per-message'|'per-turn'} mode

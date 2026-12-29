@@ -123,8 +123,8 @@ test.describe('Preview Workspace', () => {
     // Select Plain Text format
     await formatSelect.selectOption('text');
     await expect(formatSelect).toHaveValue('text');
-    await expect(codeEl).toContainText('Prompt:');
-    await expect(codeEl).toContainText('Response:');
+    await expect(codeEl).toContainText('Prompt [1]:');
+    await expect(codeEl).toContainText('Response [1]:');
   });
 
   test('HTML live render activates iframe and displays math & code', async ({
