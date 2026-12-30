@@ -1,3 +1,12 @@
+import {
+  PLATFORM_URLS,
+  destinationAccess,
+  injectContent,
+  requestDestination,
+  allSites,
+} from '../content/utils/site-access.js';
+import { isSafariExtension } from '../content/utils/browser-env.js';
+import { hasPermission } from '../content/utils/permissions.js';
 import { formatSelectionPrompt } from '../content/formatters/continuation.js';
 import {
   batchExportTabs,
@@ -37,22 +46,6 @@ export default defineBackground(() => {
   const TRANSFER_TARGET_IDS = TRANSFER_TARGETS.map((t) => t.id);
 
   // Transfer-only registry (12 targets). Export/parsing still supports all platforms.
-  const PLATFORM_URLS = {
-    chatgpt: 'https://chatgpt.com/',
-    claude: 'https://claude.ai/new',
-    gemini: 'https://gemini.google.com/app',
-    deepseek: 'https://chat.deepseek.com/',
-    perplexity: 'https://www.perplexity.ai/',
-    qwen: 'https://chat.qwen.ai/',
-    mistral: 'https://chat.mistral.ai/',
-    lumo: 'https://lumo.proton.me/',
-    copilot: 'https://copilot.com/',
-    meta: 'https://www.meta.ai/',
-    z_ai: 'https://chat.z.ai/',
-    grok: 'https://grok.com/',
-    dola: 'https://www.dola.com/',
-  };
-
   const SUPPORTED_DOCUMENT_URL_PATTERNS = ['<all_urls>'];
 
   let setupContextMenusSeq = 0;
@@ -234,38 +227,6 @@ export default defineBackground(() => {
       }
       await syncSidePanelBehavior();
       await setupContextMenus();
-
-      // Inject content script into existing tabs on install/reload (skip if already active)
-      if (typeof chrome !== 'undefined' && chrome.scripting?.executeScript && chrome.tabs?.query) {
-        try {
-          const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
-          await Promise.allSettled(
-            tabs.map(async (t) => {
-              if (!t.id) return;
-              if (typeof chrome.tabs.sendMessage === 'function') {
-                try {
-                  const pong = await chrome.tabs.sendMessage(
-                    t.id,
-                    { action: 'PING' },
-                    { frameId: 0 },
-                  );
-                  if (pong?.ok) return;
-                } catch {
-                  // Content script is not active in the top frame yet — inject below.
-                }
-              }
-              await chrome.scripting
-                .executeScript({
-                  target: { tabId: t.id },
-                  files: ['content-scripts/content.js'],
-                })
-                .catch(() => {});
-            }),
-          );
-        } catch (e) {
-          console.warn('[AI Exporter Background] Failed to inject content script on install:', e);
-        }
-      }
     });
   }
 
@@ -290,6 +251,10 @@ export default defineBackground(() => {
 
     if (!TRANSFER_TARGET_IDS.includes(target)) {
       throw new Error(`Unsupported transfer target: ${target}`);
+    }
+
+    if (!isSafariExtension() && !(await hasPermission(destinationAccess(target)))) {
+      throw new Error('Access to the destination is required for transfer.');
     }
 
     const isOversized = (payload || '').length > 7000000; // > 10 chunks of 700KB
@@ -318,6 +283,8 @@ export default defineBackground(() => {
           payload,
         );
       }
+      // The destination can finish loading before storage.set resolves.
+      if (!isSafariExtension()) void deliverTransfer(tab.id);
       pruneTransferKeys();
     } else {
       // No tab id (rare) — legacy singular record so transfer still works.
@@ -339,6 +306,21 @@ export default defineBackground(() => {
   }
 
   async function handleTransferContextMenu(targetId, info, tab) {
+    try {
+      const granted = await requestDestination(targetId);
+      await injectContent(tab.id, true);
+      if (!granted) {
+        await chrome.tabs.sendMessage(tab.id, {
+          action: 'SHOW_TOAST',
+          message: 'Allow the destination in ACE’s Transfer tab, then retry.',
+          toastType: 'error',
+        });
+        return;
+      }
+    } catch (err) {
+      console.warn('Transfer access failed', err);
+      return;
+    }
     let syncData;
     try {
       syncData = await chrome.storage.sync.get([
@@ -551,6 +533,8 @@ export default defineBackground(() => {
       if (request.action === 'BATCH_EXPORT_TABS') {
         void (async () => {
           try {
+            if (!isSafariExtension() && !(await hasPermission(allSites)))
+              throw new Error('Allow all sites to export background tabs.');
             const mode = request.mode || 'zip';
             const windowId = request.windowId || null;
             const options = request.options || {};
@@ -679,6 +663,13 @@ export default defineBackground(() => {
   ) {
     const tab = targetTab || (await getActiveTab());
     if (!tab || !tab.id) return;
+
+    try {
+      await injectContent(tab.id, true);
+    } catch (err) {
+      console.warn('Cannot access this tab', err);
+      return;
+    }
 
     if (command === 'copy_markdown' || command === 'copy_format') {
       try {
@@ -873,20 +864,30 @@ export default defineBackground(() => {
     })();
   }
 
-  // Nudge the target tab once it finishes loading so late-hydrating
-  // composers (React/SPA) get a retry even if document_idle fired early.
-  if (typeof chrome !== 'undefined' && chrome.tabs?.onUpdated) {
-    chrome.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
-      if (!changeInfo || changeInfo.status !== 'complete') return;
-      try {
-        const key = `xfer_${tabId}`;
-        const res = await chrome.storage.local.get(key);
-        const data = res && res[key];
-        if (!data || Date.now() - (data.timestamp || 0) > 300000) return;
-        chrome.tabs.sendMessage(tabId, { action: 'TRY_TRANSFER_INJECT', key }).catch(() => {});
-      } catch {
-        // Ignore
+  async function deliverTransfer(tabId) {
+    try {
+      const key = `xfer_${tabId}`;
+      const data = (await chrome.storage.local.get(key))?.[key];
+      if (!data || Date.now() - (data.timestamp || 0) > 300000) return;
+      if (!isSafariExtension()) {
+        const tab = await chrome.tabs.get(tabId);
+        if (
+          tab.status !== 'complete' ||
+          !tab.url ||
+          new URL(tab.url).origin !== new URL(data.url).origin
+        )
+          return;
+        await injectContent(tabId);
       }
+      await chrome.tabs.sendMessage(tabId, { action: 'TRY_TRANSFER_INJECT', key });
+    } catch (err) {
+      console.debug('Transfer destination unavailable', err);
+    }
+  }
+
+  if (typeof chrome !== 'undefined' && chrome.tabs?.onUpdated) {
+    chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+      if (changeInfo?.status === 'complete') void deliverTransfer(tabId);
     });
   }
 });

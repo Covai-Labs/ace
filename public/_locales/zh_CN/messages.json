@@ -761,6 +761,8 @@
     "message": "ACE follows a strict least-privilege approach. Certain features require optional browser permissions that you can grant or revoke at any time.",
     "description": "Help text for permissions section in options"
   },
+  "permissionsSitesTitle": { "message": "所有网站" },
+  "permissionsSitesDesc": { "message": "允许批量导出、访问嵌入式聊天和跨标签页使用侧边栏。关闭后，点击即可使用 ACE。" },
   "permissionsDownloadsTitle": {
     "message": "Downloads Permission",
     "description": "Title for downloads permission row in options"

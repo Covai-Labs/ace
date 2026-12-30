@@ -762,6 +762,8 @@
     "message": "ACE follows a strict least-privilege approach. Certain features require optional browser permissions that you can grant or revoke at any time.",
     "description": "Help text for permissions section in options"
   },
+  "permissionsSitesTitle": { "message": "அனைத்து இணையதளங்களும்" },
+  "permissionsSitesDesc": { "message": "பல தாவல்களை ஒரே நேரத்தில் ஏற்றுமதி செய்யவும், உட்பொதிந்த உரையாடல்களையும் வெவ்வேறு தாவல்களில் பக்கப் பலகையையும் பயன்படுத்தவும் அனுமதிக்கவும். கிளிக் செய்யும்போது மட்டும் ACE இயங்க இதை முடக்கி வைக்கவும்." },
   "permissionsDownloadsTitle": {
     "message": "Downloads Permission",
     "description": "Title for downloads permission row in options"

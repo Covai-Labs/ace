@@ -761,6 +761,8 @@
     "message": "ACE follows a strict least-privilege approach. Certain features require optional browser permissions that you can grant or revoke at any time.",
     "description": "Help text for permissions section in options"
   },
+  "permissionsSitesTitle": { "message": "すべてのサイト" },
+  "permissionsSitesDesc": { "message": "一括エクスポート、埋め込みチャット、複数タブでのサイドパネルの使用を許可します。クリック時のみ ACE を使用する場合はオフにします。" },
   "permissionsDownloadsTitle": {
     "message": "Downloads Permission",
     "description": "Title for downloads permission row in options"

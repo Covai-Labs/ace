@@ -1,3 +1,4 @@
+import { allSites } from '../../content/utils/site-access.js';
 import { initI18n, applyI18n, t } from '../../content/utils/i18n.js';
 import { formatFilename, DEFAULT_FILENAME_TEMPLATE } from '../../content/utils/filename.js';
 import { DEFAULT_TRANSFER_PROMPT_TEMPLATE } from '../../content/formatters/continuation.js';
@@ -512,6 +513,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // Optional Permissions Management
+  const sitesStatus = document.getElementById('perm-sites-status');
+  const sitesToggle = document.getElementById('perm-sites-toggle');
+  if (isSafariExtension()) {
+    sitesToggle?.closest('.permission-row')?.remove();
+  } else {
+    sitesToggle?.addEventListener('click', async () => {
+      sitesToggle.disabled = true;
+      try {
+        const action =
+          sitesToggle.dataset.action === 'grant' ? requestPermission : removePermission;
+        if (!(await action(allSites))) showToast('Site access unchanged.');
+        await refreshAllPermissionsUi();
+      } finally {
+        sitesToggle.disabled = false;
+      }
+    });
+  }
   const permDownloadsStatus = document.getElementById('perm-downloads-status');
   const permDownloadsToggle = document.getElementById('perm-downloads-toggle');
   const permClipboardStatus = document.getElementById('perm-clipboard-status');
@@ -519,6 +537,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   async function refreshAllPermissionsUi() {
     await Promise.all([
+      updatePermissionUi(allSites, sitesStatus, sitesToggle),
       updatePermissionUi('downloads', permDownloadsStatus, permDownloadsToggle),
       updatePermissionUi('clipboardWrite', permClipboardStatus, permClipboardToggle),
     ]);

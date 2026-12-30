@@ -1,3 +1,4 @@
+import { isSafariExtension } from '../content/utils/browser-env.js';
 import {
   ChatGPTParser,
   GeminiParser,
@@ -52,7 +53,8 @@ import {
 const logger = createLogger('ContentScript');
 
 export default defineContentScript({
-  matches: ['<all_urls>'],
+  registration: { chrome: 'runtime', edge: 'runtime', firefox: 'runtime', safari: 'manifest' },
+  matches: { chrome: [], edge: [], firefox: [], safari: ['<all_urls>'] },
   allFrames: true,
   runAt: 'document_idle',
   main() {
@@ -1207,6 +1209,8 @@ export default defineContentScript({
     }
 
     detectParser();
-    void checkAndInjectContinuation();
+    // Runtime injection uses the exact tab key from the background. Only Safari
+    // still uses declarative injection and needs the legacy origin lookup.
+    if (isSafariExtension()) void checkAndInjectContinuation();
   },
 });

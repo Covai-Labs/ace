@@ -160,14 +160,19 @@ Most AI exporters and extensions send your chat history or API calls to third-pa
 
 **Verifiable by design.** The extension runs client-side with zero remote code execution:
 
-| Permission                        | Why it's needed                                                                           |
-| :-------------------------------- | :---------------------------------------------------------------------------------------- |
-| `activeTab` / `tabs`              | Read the active conversation and coordinate continuation tabs                             |
-| `storage`                         | Persist local preferences (theme, format defaults, vault names) offline                   |
-| `sidePanel`                       | Power the Chromium side panel UI and message selection picker                             |
-| `clipboardWrite`                  | Used only when you click "Copy" to place clean Markdown and rich HTML onto your clipboard |
-| `downloads`                       | Save generated `.md`, `.json`, `.doc`, `.html`, or `.png` files locally to your machine   |
-| `host_permissions` (`<all_urls>`) | Extract web articles and detect embedded chat frames (e.g., Copilot in Microsoft 365)     |
+| Permission                  | Why it's needed                                                                           |
+| :-------------------------- | :---------------------------------------------------------------------------------------- |
+| `activeTab` / `tabs`        | Access the invoked tab and read tab metadata (including titles and URLs)                  |
+| `storage`                   | Persist local preferences (theme, format defaults, vault names) offline                   |
+| `sidePanel`                 | Power the Chromium side panel UI and message selection picker                             |
+| `clipboardWrite`            | Used only when you click "Copy" to place clean Markdown and rich HTML onto your clipboard |
+| `downloads`                 | Save generated `.md`, `.json`, `.doc`, `.html`, or `.png` files locally to your machine   |
+| `scripting`                 | Load the extractor when you invoke ACE                                                    |
+| `optional_host_permissions` | Fill a selected AI site or read multiple sites for batch exports                          |
+
+On Chrome, Edge and Firefox, click ACE to export the current page. To work across tabs or read embedded chats from other sites, grant **All websites** in Settings → Permissions. Batch export requests this access when needed, together with Downloads for file exports. You can revoke broad access in Settings. Manage individual site grants in your browser. Safari uses its own website access controls.
+
+Batch export includes eligible webpages in the current window, even outside AI services. AI synthesis transfers the extracted text to the destination shown in Batch and can submit it automatically according to your transfer settings.
 
 Zero external analytics endpoints. Zero remote dependencies. Zero outbound background requests. Audit it yourself: [`wxt.config.ts`](wxt.config.ts).
 

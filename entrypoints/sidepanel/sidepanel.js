@@ -1,3 +1,4 @@
+import { injectContent } from '../../content/utils/site-access.js';
 import { initI18n, applyI18n, t } from '../../content/utils/i18n.js';
 
 function applyTheme(theme) {
@@ -91,6 +92,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
       }
 
+      await injectContent(activeTab.id);
       const response = await chrome.tabs.sendMessage(activeTab.id, {
         action: 'CHECK_AVAILABILITY',
       });
@@ -101,7 +103,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         statusEl.textContent = t('statusError') || 'Not Supported';
       }
     } catch {
-      statusEl.textContent = t('statusError') || 'Not Supported';
+      statusEl.textContent = 'Click ACE on this tab or grant access in Settings';
     }
   }
 
