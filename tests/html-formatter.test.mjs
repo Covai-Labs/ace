@@ -917,6 +917,12 @@ test('HTML formatter keeps escaped literal bracketed prose inline instead of dis
   );
   assert.ok(output.includes('<span class="math-block">$$ a - b $$</span>'));
   assert.ok(output.includes('<span class="math-block">$$ e^{i\\pi} + 1 = 0 $$</span>'));
+
+  const multilineSimple = formatter.format({
+    title: 'Multiline Simple Math Test',
+    messages: [{ role: 'Assistant', content: '\\[\nx\n\\]' }],
+  });
+  assert.ok(multilineSimple.includes('<span class="math-block">$$x$$</span>'), multilineSimple);
 });
 
 test('HTML formatter wraps long unspaced URLs in screen and print stylesheets (#310)', async () => {

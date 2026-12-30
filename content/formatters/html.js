@@ -1396,7 +1396,7 @@ function looksLikeLatexDisplayMath(latex) {
   if (!latex || typeof latex !== 'string') return false;
   const trimmed = latex.trim();
   if (!trimmed) return false;
-  if (trimmed.includes('\n')) return true;
+  if (latex.includes('\n')) return true;
   // Require a LaTeX command, math operator, or standalone minus sign so escaped
   // literal prose like \[Bug\], \[source unavailable\], or \[read-only\] stays inline.
   return /\\[a-zA-Z]+|\\[{},;:!%&$#]|[=^_+*/<>|{}~]|(?:^|\s)-\s*[\w\\(]|[\w)\]}]\s+-/.test(trimmed);
