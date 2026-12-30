@@ -762,6 +762,9 @@
     "message": "ACE follows a strict least-privilege approach. Certain features require optional browser permissions that you can grant or revoke at any time.",
     "description": "Help text for permissions section in options"
   },
+  "aiSitesTitle": { "message": "Сайты ИИ" },
+  "aiSitesDesc": { "message": "Разрешить ACE заполнять чаты на всех поддерживаемых сайтах ИИ без доступа к другим сайтам." },
+  "allowAiSites": { "message": "Разрешить все поддерживаемые сайты ИИ сразу" },
   "permissionsSitesTitle": { "message": "Все сайты" },
   "permissionsSitesDesc": { "message": "Разрешает пакетный экспорт, встроенные чаты и работу боковой панели на разных вкладках. Отключите, чтобы запускать ACE по щелчку." },
   "permissionsDownloadsTitle": {

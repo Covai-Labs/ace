@@ -172,6 +172,8 @@ Most AI exporters and extensions send your chat history or API calls to third-pa
 
 On Chrome, Edge and Firefox, click ACE to export the current page. To work across tabs or read embedded chats from other sites, grant **All websites** in Settings → Permissions. Batch export requests this access when needed, together with Downloads for file exports. You can revoke broad access in Settings. Manage individual site grants in your browser. Safari uses its own website access controls.
 
+Transfers request access to the selected AI destination. To approve all supported AI destinations together, check the option in Transfer or grant **AI transfer sites** in Settings → Permissions. This does not grant access to unrelated websites.
+
 Batch export includes eligible webpages in the current window, even outside AI services. AI synthesis transfers the extracted text to the destination shown in Batch and can submit it automatically according to your transfer settings.
 
 Zero external analytics endpoints. Zero remote dependencies. Zero outbound background requests. Audit it yourself: [`wxt.config.ts`](wxt.config.ts).

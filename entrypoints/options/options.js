@@ -1,4 +1,4 @@
-import { allSites } from '../../content/utils/site-access.js';
+import { allSites, aiSites } from '../../content/utils/site-access.js';
 import { initI18n, applyI18n, t } from '../../content/utils/i18n.js';
 import { formatFilename, DEFAULT_FILENAME_TEMPLATE } from '../../content/utils/filename.js';
 import { DEFAULT_TRANSFER_PROMPT_TEMPLATE } from '../../content/formatters/continuation.js';
@@ -515,6 +515,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   // Optional Permissions Management
   const permissionRows = [
     { id: 'sites', spec: allSites },
+    { id: 'ai', spec: aiSites },
     { id: 'downloads', spec: 'downloads' },
     { id: 'clipboard', spec: 'clipboardWrite' },
   ]
@@ -532,6 +533,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
   async function refreshAllPermissionsUi() {
+    const broadAccess = !isSafariExtension() && (await hasPermission(allSites));
+    document
+      .getElementById('perm-ai-toggle')
+      ?.closest('.permission-row')
+      ?.classList.toggle('hidden', broadAccess);
     await Promise.all(
       permissionRows.map(({ spec, status, toggle }) => updatePermissionUi(spec, status, toggle)),
     );

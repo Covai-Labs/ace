@@ -18,10 +18,11 @@ import { buildBatchAiPrompt, extractAllTabsData } from '../../content/utils/batc
 import { isSafariExtension } from '../../content/utils/browser-env.js';
 import {
   injectContent,
+  aiSites,
   requestBatchAccess,
   requestDestination,
 } from '../../content/utils/site-access.js';
-import { requestPermission } from '../../content/utils/permissions.js';
+import { requestPermission, hasPermission } from '../../content/utils/permissions.js';
 import {
   initTooltips,
   registerShortcutHandler,
@@ -250,6 +251,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function setStatus(state, message) {
+    if (window.parent !== window) {
+      window.parent.postMessage({ action: 'ACE_PANEL_STATUS', message }, location.origin);
+    }
     if (!statusEl) return;
     statusEl.className = `status status-${state}`;
     let textNode = statusEl.querySelector('.status-text');
@@ -546,13 +550,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function getActiveTab() {
     if (typeof chrome === 'undefined' || !chrome.tabs) return null;
     try {
-      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       if (tab) return tab;
     } catch {
       // Ignore
     }
     try {
-      const [fallbackTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      const [fallbackTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
       return fallbackTab || null;
     } catch {
       return null;
@@ -573,6 +577,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   let activeTargetFrameId = null;
+  let activeDocumentId;
+  let lastSource;
 
   async function sendTabMessage(actionPayload) {
     if (!tab || !tab.id) throw new Error('No active tab');
@@ -634,6 +640,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           reports.push({
             ...msg.data,
             frameId: fid,
+            documentId: sender.documentId,
           });
 
           if (msg.data.platform) {
@@ -670,8 +677,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function checkAvailability(options = {}) {
     const currentSeq = ++availabilityCheckSeq;
     const isForce = Boolean(options.force);
-    tab = await getActiveTab();
+    const nextTab = await getActiveTab();
     if (currentSeq !== availabilityCheckSeq) return;
+    tab = nextTab;
+    activeTargetFrameId = null;
+    activeDocumentId = undefined;
+    actionsEl.classList.add('hidden');
+    chatInfoEl.classList.add('hidden');
     logger.debug('checkAvailability() starting for tab:', tab?.id, tab?.url, { isForce });
     if (!tab || !tab.id) {
       logger.warn('Tab or Tab ID invalid');
@@ -702,8 +714,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (currentSeq !== availabilityCheckSeq) return;
     establishSession(tab.id);
 
-    chatInfoEl.classList.add('hidden');
-    actionsEl.classList.add('hidden');
     errorEl.classList.add('hidden');
 
     if (isForce) {
@@ -728,6 +738,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (bestReport && bestReport.available) {
           activeTargetFrameId = typeof bestReport.frameId === 'number' ? bestReport.frameId : null;
+          activeDocumentId = bestReport.documentId;
           response = bestReport;
         } else if (!bestReport) {
           logger.debug('No DISCOVER_FRAMES reports, falling back to CHECK_AVAILABILITY');
@@ -738,6 +749,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             parserMode: storedSettings.parserMode || 'auto',
             articleEngine: options.articleEngine || storedSettings.articleEngine || 'auto',
           });
+          if (currentSeq !== availabilityCheckSeq) return;
           if (response && response.available) {
             activeTargetFrameId =
               typeof response.frameId === 'number'
@@ -781,7 +793,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             );
             filenameInput.value = formattedDefault;
           }
-          if (continueTargetSelect) {
+          if (continueTargetSelect && (lastSource?.id !== tab.id || lastSource?.url !== tab.url)) {
+            lastSource = tab;
             const platformKey = (response.platform || '').toLowerCase();
             let target = storedSettings.defaultTransferTarget || 'claude';
             if (platformKey.includes('chatgpt') && target === 'chatgpt') {
@@ -810,6 +823,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           return;
         }
       } catch (e) {
+        if (currentSeq !== availabilityCheckSeq) return;
         const isNotReady = e.message && e.message.includes('Receiving end does not exist');
         logger.debug(`Attempt ${attempt + 1} communication status:`, e.message);
         if (!isNotReady) {
@@ -828,9 +842,14 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   window.addEventListener('message', async (event) => {
-    if (event.data?.action === 'REFRESH_PANEL') {
-      await checkAvailability();
-    }
+    if (
+      event.source !== window.parent ||
+      event.origin !== location.origin ||
+      event.data?.action !== 'REFRESH_PANEL'
+    )
+      return;
+    updateBatchCount();
+    await checkAvailability({ force: true });
   });
 
   const pngWarningBanner = document.getElementById('png-warning-banner');
@@ -1111,66 +1130,54 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const transferBtn = document.getElementById('transfer-btn');
 
+  const promptInWorker = chrome.runtime.getURL('').startsWith('chrome-extension://');
+  const allowAiSites = document.getElementById('allow-ai-sites');
+  const aiSitesRow = document.getElementById('allow-ai-sites-row');
+  async function updateAiSitesChoice() {
+    if (!aiSitesRow || isSafariExtension()) return;
+    const granted = await hasPermission(aiSites);
+    const hide = granted || !getTransferTarget(continueTargetSelect?.value);
+    if (hide && allowAiSites) allowAiSites.checked = false;
+    aiSitesRow.classList.toggle('hidden', hide);
+  }
+  continueTargetSelect?.addEventListener('change', updateAiSitesChoice);
+  chrome.permissions?.onAdded?.addListener(updateAiSitesChoice);
+  chrome.permissions?.onRemoved?.addListener(updateAiSitesChoice);
+  void updateAiSitesChoice();
+
   if (transferBtn) {
     transferBtn.addEventListener('click', async () => {
-      const targetPlatform = continueTargetSelect ? continueTargetSelect.value : 'chatgpt';
-      if (!(await requestDestination(targetPlatform))) {
-        setStatus('error', 'Allow access to the destination to transfer this chat.');
-        return;
-      }
-      transferBtn.disabled = true;
-      setBtnLabel(transferBtn, t('statusExporting') || 'Transferring...');
-      setStatus('exporting', t('statusExporting') || 'Transferring...');
-      if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
-        chrome.storage.sync.set({ lastTransferTarget: targetPlatform });
-      }
-
-      try {
-        const response = await sendTabMessage({
-          action: 'GET_CONTINUATION_PAYLOAD',
+      if (!tab?.id || transferBtn.disabled || actionsEl.classList.contains('hidden')) return;
+      const targetPlatform = continueTargetSelect?.value || 'chatgpt';
+      const allDestinations = Boolean(allowAiSites?.checked);
+      const request = {
+        action: 'TRANSFER_FROM_TAB',
+        targetPlatform,
+        allDestinations,
+        promptInWorker,
+        source: {
+          id: tab.id,
+          url: tab.url,
+          windowId: tab.windowId,
+          frameId: activeTargetFrameId,
+          documentId: activeDocumentId,
+        },
+        title: filenameInput?.value,
+        options: {
           includeImages: includeImagesCheckbox.checked,
           parserMode: storedSettings.parserMode || 'auto',
           articleEngine: storedSettings.articleEngine || 'auto',
-        });
-
-        if (response && response.success && response.payload) {
-          let autoSend = true;
-          let copyToClipboard = false;
-          try {
-            const syncData = await chrome.storage.sync.get([
-              'transferAutoSend',
-              'transferCopyToClipboard',
-            ]);
-            if (syncData && syncData.transferAutoSend !== undefined) {
-              autoSend = syncData.transferAutoSend !== false;
-            }
-            if (syncData && syncData.transferCopyToClipboard) {
-              copyToClipboard = true;
-            }
-          } catch {
-            // Default to auto-send
-          }
-          if (copyToClipboard && response.payload) {
-            try {
-              if (navigator.clipboard?.writeText) {
-                await navigator.clipboard.writeText(response.payload);
-              }
-            } catch (err) {
-              logger.warn('Failed to copy to clipboard on transfer:', err);
-            }
-          }
-          const transfer = await globalThis.chrome.runtime.sendMessage({
-            action: 'TRANSFER_CHAT',
-            targetPlatform: targetPlatform,
-            title: filenameInput ? filenameInput.value : 'AI Conversation',
-            payload: response.payload,
-            autoSend,
-          });
-          if (!transfer?.success) throw new Error(transfer?.error || 'Transfer failed.');
-          setStatus('ready', `Opening ${targetPlatform}...`);
-        } else {
-          setStatus('error', 'Transfer Failed: ' + (response?.error || 'No content'));
-        }
+        },
+      };
+      transferBtn.disabled = true;
+      setBtnLabel(transferBtn, t('statusExporting') || 'Transferring...');
+      setStatus('exporting', t('statusExporting') || 'Transferring...');
+      try {
+        if (!promptInWorker && !(await requestDestination(targetPlatform, allDestinations)))
+          throw new Error('Allow destination access to transfer this chat.');
+        const transfer = await chrome.runtime.sendMessage(request);
+        if (!transfer?.success) throw new Error(transfer?.error || 'Transfer failed.');
+        setStatus('ready', `Opening ${targetPlatform}...`);
       } catch (e) {
         setStatus('error', 'Error: ' + e.message);
       } finally {
@@ -1252,18 +1259,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   async function triggerBatchExport(mode, targetAi) {
-    const currentWin = await chrome.windows.getCurrent();
+    const windowId = tab?.windowId;
     const options = {
       includeImages: includeImagesCheckbox ? includeImagesCheckbox.checked : true,
     };
     if (isSafariExtension()) {
-      await runBatchSynthesisInPopup(currentWin.id, targetAi, options);
+      await runBatchSynthesisInPopup(windowId, targetAi, options);
       return;
     }
     await chrome.runtime.sendMessage({
       action: 'BATCH_EXPORT_TABS',
       mode,
-      windowId: currentWin.id,
+      windowId,
+      promptInWorker,
       targetAi,
       options,
     });
@@ -1287,10 +1295,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   if (batchExportBtn) {
     batchExportBtn.addEventListener('click', async () => {
+      if (batchExportBtn.disabled) return;
       const mode = batchModeSelect ? batchModeSelect.value : 'zip';
 
       const targetAi = batchTarget();
-      if (!(await requestBatchAccess(mode))) {
+      if (!promptInWorker && !(await requestBatchAccess(mode))) {
         batchProgress?.classList.remove('hidden');
         showBatchError(
           mode === 'ai'
@@ -1327,22 +1336,26 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // Update batch tab count badge
-  const batchTabCountEl = document.getElementById('batch-tab-count');
-  if (batchTabCountEl && typeof chrome !== 'undefined' && chrome.tabs?.query) {
-    chrome.tabs
-      .query({ currentWindow: true })
-      .then((tabs) => {
-        const httpTabs = (tabs || []).filter(
-          (tItem) =>
-            tItem.url && (tItem.url.startsWith('http://') || tItem.url.startsWith('https://')),
-        );
-        if (httpTabs.length > 0) {
-          batchTabCountEl.textContent = String(httpTabs.length);
-          batchTabCountEl.classList.remove('hidden');
-        }
-      })
-      .catch(() => {});
+  function updateBatchCount() {
+    const batchTabCountEl = document.getElementById('batch-tab-count');
+    if (batchTabCountEl && typeof chrome !== 'undefined' && chrome.tabs?.query) {
+      chrome.tabs
+        .query({ currentWindow: true })
+        .then((tabs) => {
+          const httpTabs = (tabs || []).filter(
+            (tItem) =>
+              tItem.url && (tItem.url.startsWith('http://') || tItem.url.startsWith('https://')),
+          );
+          batchTabCountEl.classList.toggle('hidden', httpTabs.length === 0);
+          if (httpTabs.length > 0) {
+            batchTabCountEl.textContent = String(httpTabs.length);
+            batchTabCountEl.classList.remove('hidden');
+          }
+        })
+        .catch(() => {});
+    }
   }
+  updateBatchCount();
 
   // Rotating tip footer (shown in both popup and embedded side panel)
   const tipBannerEl = document.getElementById('popup-tip-banner');

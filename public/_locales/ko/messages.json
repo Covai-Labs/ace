@@ -761,6 +761,9 @@
     "message": "ACE follows a strict least-privilege approach. Certain features require optional browser permissions that you can grant or revoke at any time.",
     "description": "Help text for permissions section in options"
   },
+  "aiSitesTitle": { "message": "AI 전송 사이트" },
+  "aiSitesDesc": { "message": "다른 사이트는 제외하고 지원되는 모든 AI 사이트에서 ACE가 채팅을 입력하도록 허용합니다." },
+  "allowAiSites": { "message": "지원되는 모든 AI 전송 대상을 한 번에 허용" },
   "permissionsSitesTitle": { "message": "모든 웹사이트" },
   "permissionsSitesDesc": { "message": "일괄 내보내기, 삽입된 채팅 및 여러 탭에서의 사이드 패널 사용을 허용합니다. 클릭할 때만 ACE를 사용하려면 꺼 두세요." },
   "permissionsDownloadsTitle": {

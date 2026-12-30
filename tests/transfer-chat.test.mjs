@@ -9,7 +9,8 @@ const backgroundJs = fs.readFileSync('entrypoints/background.js', 'utf8');
 test('popup includes transfer section and continue button', () => {
   assert.match(popupHtml, /id="continue-target-select"/);
   assert.match(popupHtml, /id="transfer-btn"/);
-  assert.match(popupJs, /GET_CONTINUATION_PAYLOAD/);
+  assert.match(popupJs, /TRANSFER_FROM_TAB/);
+  assert.match(fs.readFileSync('content/transfer/from-tab.js', 'utf8'), /GET_CONTINUATION_PAYLOAD/);
   assert.match(popupJs, /TRANSFER_CHAT/);
 });
 

@@ -310,7 +310,11 @@ export async function downloadFile(content, filename, mimeType = 'text/markdown'
 export async function extractAllTabsData(options = {}, windowId = null, onProgress = null) {
   const queryInfo = windowId ? { windowId } : { currentWindow: true };
   const tabs = await chrome.tabs.query(queryInfo);
-  const validTabs = tabs.filter((t) => isExtractableTab(t, false));
+  const validTabs = tabs.filter(
+    (t) =>
+      isExtractableTab(t, false) &&
+      (!options.sourceUrls || (!t.pendingUrl && options.sourceUrls.get(t.id) === t.url)),
+  );
 
   if (validTabs.length === 0) {
     throw new Error('No compatible tabs found in this window.');

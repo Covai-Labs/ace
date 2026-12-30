@@ -1,4 +1,4 @@
-import { getTransferTarget } from '../transfer/targets.js';
+import { getTransferTarget, TRANSFER_TARGETS } from '../transfer/targets.js';
 import { isSafariExtension } from './browser-env.js';
 import { requestPermission, hasPermission } from './permissions.js';
 
@@ -16,9 +16,14 @@ export function destinationAccess(target) {
   return destination ? { origins: [new URL(destination.url).origin + '/*'] } : null;
 }
 
-export async function requestDestination(target) {
-  const spec = destinationAccess(target);
-  if (isSafariExtension() || !spec) return true;
+export const aiSites = {
+  origins: TRANSFER_TARGETS.map(({ id }) => destinationAccess(id).origins[0]),
+};
+
+export async function requestDestination(target, allDestinations = false) {
+  const destination = destinationAccess(target);
+  if (isSafariExtension() || !destination) return true;
+  const spec = allDestinations ? aiSites : destination;
   // Shortcuts may lose activation while reading the saved target. An existing
   // grant still works even if the browser rejects a non-gesture request.
   return (await requestPermission(spec)) || hasPermission(spec);

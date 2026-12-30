@@ -1,3 +1,4 @@
+import { transferFromTab } from '../content/transfer/from-tab.js';
 import {
   getTransferTarget,
   TRANSFER_TARGETS,
@@ -7,6 +8,7 @@ import {
   destinationAccess,
   injectContent,
   requestDestination,
+  requestBatchAccess,
   allSites,
 } from '../content/utils/site-access.js';
 import { isSafariExtension } from '../content/utils/browser-env.js';
@@ -509,6 +511,16 @@ export default defineBackground(() => {
         return true;
       }
 
+      if (request.action === 'TRANSFER_FROM_TAB' || request.action === 'BATCH_EXPORT_TABS') {
+        if (sender.url !== chrome.runtime.getURL('popup.html')) return false;
+        if (request.action === 'TRANSFER_FROM_TAB') {
+          transferFromTab(request, performTransfer).then(sendResponse, (error) =>
+            sendResponse({ success: false, error: error.message }),
+          );
+          return true;
+        }
+      }
+
       if (request.action === 'TRANSFER_CHAT') {
         void (async () => {
           try {
@@ -530,11 +542,26 @@ export default defineBackground(() => {
       if (request.action === 'BATCH_EXPORT_TABS') {
         void (async () => {
           try {
-            if (!isSafariExtension() && !(await hasPermission(allSites)))
-              throw new Error('Allow all sites to export background tabs.');
             const mode = request.mode || 'zip';
-            const windowId = request.windowId || null;
-            const options = request.options || {};
+            const windowId = request.windowId;
+            if (!Number.isInteger(windowId)) throw new Error('No source window.');
+            // Begin both calls in the click task. Never add tabs opened during
+            // the native permission prompt to an AI synthesis request.
+            const initialTabs = chrome.tabs.query({ windowId });
+            const allowed = request.promptInWorker
+              ? requestBatchAccess(mode)
+              : hasPermission(allSites);
+            const [snapshot, granted] = await Promise.all([initialTabs, allowed]);
+            if (!granted)
+              throw new Error(
+                mode === 'ai'
+                  ? 'Allow all sites to read background tabs.'
+                  : 'Allow all sites and downloads to save background tabs.',
+              );
+            const options = {
+              ...request.options,
+              sourceUrls: new Map(snapshot.map((t) => [t.id, t.url])),
+            };
             const targetAi = request.targetAi || null;
             const customPrompt = request.customPrompt || '';
 

@@ -762,6 +762,9 @@
     "message": "ACE follows a strict least-privilege approach. Certain features require optional browser permissions that you can grant or revoke at any time.",
     "description": "Help text for permissions section in options"
   },
+  "aiSitesTitle": { "message": "AI தளங்கள்" },
+  "aiSitesDesc": { "message": "ஆதரிக்கப்படும் அனைத்து AI தளங்களிலும் உரையாடலை நிரப்ப ACE-க்கு அனுமதி அளிக்கவும். பிற தளங்களுக்கு அணுகல் வழங்கப்படாது." },
+  "allowAiSites": { "message": "அனைத்து ஆதரிக்கப்படும் AI தளங்களுக்கும் ஒரே முறை அனுமதி வழங்கு" },
   "permissionsSitesTitle": { "message": "அனைத்து இணையதளங்களும்" },
   "permissionsSitesDesc": { "message": "பல தாவல்களை ஒரே நேரத்தில் ஏற்றுமதி செய்யவும், உட்பொதிந்த உரையாடல்களையும் வெவ்வேறு தாவல்களில் பக்கப் பலகையையும் பயன்படுத்தவும் அனுமதிக்கவும். கிளிக் செய்யும்போது மட்டும் ACE இயங்க இதை முடக்கி வைக்கவும்." },
   "permissionsDownloadsTitle": {

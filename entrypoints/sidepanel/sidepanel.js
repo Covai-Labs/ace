@@ -1,5 +1,4 @@
-import { injectContent } from '../../content/utils/site-access.js';
-import { initI18n, applyI18n, t } from '../../content/utils/i18n.js';
+import { initI18n, applyI18n } from '../../content/utils/i18n.js';
 
 function applyTheme(theme) {
   if (theme && theme !== 'system') {
@@ -67,60 +66,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
-  async function getActiveTab() {
-    if (typeof chrome === 'undefined' || !chrome.tabs) return null;
-    try {
-      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-      if (tab) return tab;
-    } catch {
-      // Ignore
-    }
-    try {
-      const [fallbackTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      return fallbackTab || null;
-    } catch {
-      return null;
-    }
-  }
-
-  async function checkAvailability() {
-    if (!statusEl) return;
-    try {
-      const activeTab = await getActiveTab();
-      if (!activeTab || !activeTab.id) {
-        statusEl.textContent = 'No Active Tab';
-        return;
-      }
-
-      await injectContent(activeTab.id);
-      const response = await chrome.tabs.sendMessage(activeTab.id, {
-        action: 'CHECK_AVAILABILITY',
-      });
-
-      if (response && response.available) {
-        statusEl.textContent = `${t('statusReady') || 'Ready'}: ${response.platform}`;
-      } else {
-        statusEl.textContent = t('statusError') || 'Not Supported';
-      }
-    } catch {
-      statusEl.textContent = 'Click ACE on this tab or grant access in Settings';
-    }
-  }
-
-  async function refreshAllPanels() {
-    await checkAvailability();
-    const iframes = document.querySelectorAll('.sp-tab-iframe');
-    iframes.forEach((iframe) => {
-      if (iframe && iframe.contentWindow) {
-        try {
-          iframe.contentWindow.postMessage({ action: 'REFRESH_PANEL' }, '*');
-          iframe.contentWindow.location.reload();
-        } catch {
-          const currentSrc = iframe.src;
-          iframe.src = currentSrc;
-        }
-      }
-    });
+  // The embedded export view owns frame discovery and parsing. Reloading it
+  // here discards the refresh message and loses the user's selections.
+  const exportFrame = document.getElementById('sp-export-iframe');
+  window.addEventListener('message', (event) => {
+    if (event.source !== exportFrame?.contentWindow || event.origin !== location.origin) return;
+    if (event.data?.action === 'ACE_PANEL_STATUS' && statusEl)
+      statusEl.textContent = event.data.message;
+  });
+  function refreshAllPanels() {
+    exportFrame?.contentWindow?.postMessage({ action: 'REFRESH_PANEL' }, location.origin);
   }
 
   let refreshDebounceTimer = null;
@@ -134,8 +89,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   if (headerRefreshBtn) {
-    headerRefreshBtn.addEventListener('click', async () => {
-      await refreshAllPanels();
+    headerRefreshBtn.addEventListener('click', () => {
+      clearTimeout(refreshDebounceTimer);
+      refreshAllPanels();
     });
   }
 
@@ -148,7 +104,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (chrome.tabs.onUpdated) {
       chrome.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
         if (changeInfo.status === 'complete' || changeInfo.url || changeInfo.title) {
-          const activeTab = await getActiveTab();
+          const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
           if (activeTab && activeTab.id === tabId) {
             debouncedRefreshAllPanels();
           }
@@ -170,6 +126,4 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
     });
   }
-
-  await checkAvailability();
 });

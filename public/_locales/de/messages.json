@@ -761,6 +761,9 @@
     "message": "ACE follows a strict least-privilege approach. Certain features require optional browser permissions that you can grant or revoke at any time.",
     "description": "Help text for permissions section in options"
   },
+  "aiSitesTitle": { "message": "KI-Übertragungsziele" },
+  "aiSitesDesc": { "message": "ACE darf Chats auf allen unterstützten KI-Websites ausfüllen. Andere Websites bleiben ausgeschlossen." },
+  "allowAiSites": { "message": "Alle unterstützten KI-Ziele auf einmal erlauben" },
   "permissionsSitesTitle": { "message": "Alle Websites" },
   "permissionsSitesDesc": { "message": "Erlaubt Stapelexporte, eingebettete Chats und die Seitenleiste über mehrere Tabs hinweg. Ohne diese Freigabe wird ACE per Klick aktiviert." },
   "permissionsDownloadsTitle": {
