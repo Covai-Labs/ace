@@ -171,3 +171,18 @@ test('AI batch resumes to the requested chat without downloads permission', asyn
   assert.equal(w.transfers.length, 1);
   assert.equal(w.transfers[0].xfer_42.targetPlatform, 'claude');
 });
+
+test('non-worker batch honors pre-prompt sourceUrls snapshot', async (t) => {
+  const w = await startWorker(t);
+  // Simulate a tab opened during the popup permission prompt before the worker runs.
+  w.tabs.push({ ...source, id: 9, url: 'https://opened-during-prompt.example/' });
+  const done = w.click({
+    ...batch,
+    promptInWorker: false,
+    sourceUrls: [[source.id, source.url]],
+  });
+  w.permission.resolve(true);
+  assert.deepEqual(w.requests, []);
+  assert.ok((await done).success);
+  assert.deepEqual(w.reads, [[source.id, 'COPY_CHAT', 0]]);
+});

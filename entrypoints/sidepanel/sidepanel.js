@@ -21,6 +21,18 @@ if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+  // Buffer status updates emitted while storage/i18n initialize so applyI18n()
+  // does not overwrite the frame's initial status with "Detecting...".
+  const exportFrame = document.getElementById('sp-export-iframe');
+  let statusEl = null;
+  let pendingStatus = null;
+  window.addEventListener('message', (event) => {
+    if (event.source !== exportFrame?.contentWindow || event.origin !== location.origin) return;
+    if (event.data?.action !== 'ACE_PANEL_STATUS') return;
+    if (statusEl) statusEl.textContent = event.data.message;
+    else pendingStatus = event.data.message;
+  });
+
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
     try {
       const stored = await chrome.storage.sync.get(['theme']);
@@ -33,7 +45,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   await initI18n();
   applyI18n();
 
-  const statusEl = document.getElementById('sp-status');
+  statusEl = document.getElementById('sp-status');
+  if (statusEl && pendingStatus !== null) {
+    statusEl.textContent = pendingStatus;
+  }
   const headerRefreshBtn = document.getElementById('sp-refresh-btn');
   const headerCloseBtn = document.getElementById('sp-close-btn');
   const tabBtns = document.querySelectorAll('.sp-tab-btn');
@@ -68,12 +83,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // The embedded export view owns frame discovery and parsing. Reloading it
   // here discards the refresh message and loses the user's selections.
-  const exportFrame = document.getElementById('sp-export-iframe');
-  window.addEventListener('message', (event) => {
-    if (event.source !== exportFrame?.contentWindow || event.origin !== location.origin) return;
-    if (event.data?.action === 'ACE_PANEL_STATUS' && statusEl)
-      statusEl.textContent = event.data.message;
-  });
   function refreshAllPanels() {
     exportFrame?.contentWindow?.postMessage({ action: 'REFRESH_PANEL' }, location.origin);
   }

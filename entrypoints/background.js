@@ -547,7 +547,20 @@ export default defineBackground(() => {
             if (!Number.isInteger(windowId)) throw new Error('No source window.');
             // Begin both calls in the click task. Never add tabs opened during
             // the native permission prompt to an AI synthesis request.
-            const initialTabs = chrome.tabs.query({ windowId });
+            const providedUrls = Array.isArray(request.sourceUrls)
+              ? new Map(
+                  request.sourceUrls.filter(
+                    (entry) =>
+                      Array.isArray(entry) &&
+                      entry.length === 2 &&
+                      Number.isInteger(entry[0]) &&
+                      typeof entry[1] === 'string',
+                  ),
+                )
+              : null;
+            const initialTabs = providedUrls
+              ? Promise.resolve([])
+              : chrome.tabs.query({ windowId });
             const allowed = request.promptInWorker
               ? requestBatchAccess(mode)
               : hasPermission(allSites);
@@ -560,7 +573,7 @@ export default defineBackground(() => {
               );
             const options = {
               ...request.options,
-              sourceUrls: new Map(snapshot.map((t) => [t.id, t.url])),
+              sourceUrls: providedUrls || new Map(snapshot.map((t) => [t.id, t.url])),
             };
             const targetAi = request.targetAi || null;
             const customPrompt = request.customPrompt || '';

@@ -36,9 +36,11 @@ export async function transferFromTab(request, performTransfer) {
     .get(['transferAutoSend', 'transferCopyToClipboard'])
     .catch(() => ({}));
   if (settings.transferCopyToClipboard) {
-    await tabs
+    const copied = await tabs
       .sendMessage(source.id, { action: 'COPY_TO_CLIPBOARD', text: response.payload }, frame)
-      .catch(() => {});
+      .then((result) => result?.success === true)
+      .catch(() => false);
+    if (!copied) console.warn('Clipboard copy failed during transfer.');
   }
   return performTransfer(
     targetPlatform,

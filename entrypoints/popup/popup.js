@@ -486,6 +486,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (changes.filenameTemplate) {
           storedSettings.filenameTemplate = changes.filenameTemplate.newValue;
         }
+        if (changes.parserMode) {
+          storedSettings.parserMode = changes.parserMode.newValue || 'auto';
+          if (parserModeSelect) {
+            parserModeSelect.value = storedSettings.parserMode;
+          }
+        }
         if (changes.articleEngine) {
           storedSettings.articleEngine = changes.articleEngine.newValue || 'auto';
           if (articleEngineSelectPopup) {
@@ -1258,7 +1264,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  async function triggerBatchExport(mode, targetAi) {
+  async function triggerBatchExport(mode, targetAi, sourceUrls) {
     const windowId = tab?.windowId;
     const options = {
       includeImages: includeImagesCheckbox ? includeImagesCheckbox.checked : true,
@@ -1267,14 +1273,16 @@ document.addEventListener('DOMContentLoaded', async () => {
       await runBatchSynthesisInPopup(windowId, targetAi, options);
       return;
     }
-    await chrome.runtime.sendMessage({
+    const message = {
       action: 'BATCH_EXPORT_TABS',
       mode,
       windowId,
       promptInWorker,
       targetAi,
       options,
-    });
+    };
+    if (Array.isArray(sourceUrls)) message.sourceUrls = sourceUrls;
+    await chrome.runtime.sendMessage(message);
   }
 
   function handleBatchComplete(result) {
@@ -1299,14 +1307,26 @@ document.addEventListener('DOMContentLoaded', async () => {
       const mode = batchModeSelect ? batchModeSelect.value : 'zip';
 
       const targetAi = batchTarget();
-      if (!promptInWorker && !(await requestBatchAccess(mode))) {
-        batchProgress?.classList.remove('hidden');
-        showBatchError(
-          mode === 'ai'
-            ? 'Allow all sites to read background tabs.'
-            : 'Allow all sites and downloads to save background tabs.',
-        );
-        return;
+      let sourceUrls;
+      if (!promptInWorker) {
+        // Start both calls in the click task so permission consent keeps user
+        // activation and tabs opened during the prompt are never included.
+        const windowId = tab?.windowId;
+        const initialTabs =
+          Number.isInteger(windowId) && chrome.tabs?.query
+            ? chrome.tabs.query({ windowId })
+            : Promise.resolve([]);
+        const [snapshot, granted] = await Promise.all([initialTabs, requestBatchAccess(mode)]);
+        if (!granted) {
+          batchProgress?.classList.remove('hidden');
+          showBatchError(
+            mode === 'ai'
+              ? 'Allow all sites to read background tabs.'
+              : 'Allow all sites and downloads to save background tabs.',
+          );
+          return;
+        }
+        sourceUrls = snapshot.map((t) => [t.id, t.url]);
       }
 
       batchExportBtn.disabled = true;
@@ -1316,7 +1336,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       try {
-        await triggerBatchExport(mode, targetAi);
+        await triggerBatchExport(mode, targetAi, sourceUrls);
       } catch (err) {
         logger.error('Failed to trigger batch export:', err);
         if (batchProgress) batchProgress.textContent = 'Batch export failed.';
