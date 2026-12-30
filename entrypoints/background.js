@@ -6,6 +6,15 @@ import {
 } from '../content/utils/batch-exporter.js';
 import { buildAppUri } from '../content/utils/uri-transfer.js';
 
+async function getPreviewSettings() {
+  try {
+    return await chrome.storage.sync.get(['parserMode', 'articleEngine']);
+  } catch {
+    // Storage may be unavailable or reject the request. Use parser defaults.
+    return {};
+  }
+}
+
 function scoreFrameReport(report) {
   return (report.count || 0) * 10 + (report.isTopFrame ? 5 : 0);
 }
@@ -14,13 +23,41 @@ function selectPreviewFrame(reports) {
   const available = [...reports.values()].filter((report) => report.available);
   const chats = available.filter((report) => report.isDedicatedAi && report.count > 0);
   const candidates = chats.length ? chats : available;
-  return candidates.sort((a, b) => scoreFrameReport(b) - scoreFrameReport(a))[0] || null;
+  candidates.sort((a, b) => scoreFrameReport(b) - scoreFrameReport(a));
+  return candidates[0] || null;
+}
+
+// ChatGPT can wait 60 seconds for its helper. Probe only outstanding scans.
+const FRAME_SCAN_LIMIT_MS = 70_000;
+const FRAME_PROBE_MS = 5_000;
+
+async function isScanActive(tabId, frameId, queryId) {
+  try {
+    const response = await chrome.tabs.sendMessage(
+      tabId,
+      { action: 'FRAME_SCAN_STATUS', queryId },
+      { frameId },
+    );
+    return response?.active === true;
+  } catch {
+    // A removed frame has no receiver. A new document has no matching scan.
+    return false;
+  }
+}
+
+function selectScanResult(reports, incomplete) {
+  const best = selectPreviewFrame(reports);
+  // A live unfinished scan could be the chat inside a generic wrapper.
+  if (incomplete && !(best?.isDedicatedAi && best.count > 0)) return { incomplete: true };
+  return best;
 }
 
 function discoverBestFrame(tabId, { parserMode, articleEngine }) {
   return new Promise((resolve) => {
     const reports = new Map();
     const pending = new Set();
+    const completed = new Set();
+    const probing = new Set();
     const queryId = crypto.randomUUID();
     let registrationComplete = false;
     let allowArticle = false;
@@ -32,17 +69,38 @@ function discoverBestFrame(tabId, { parserMode, articleEngine }) {
       clearTimeout(registrationTimer);
       clearTimeout(articleTimer);
       clearTimeout(deadline);
+      clearInterval(probeTimer);
       chrome.runtime.onMessage.removeListener(listener);
-      // A known slow parser may still hold the actual conversation.
-      resolve(pending.size ? { incomplete: true } : selectPreviewFrame(reports));
+      resolve(selectScanResult(reports, pending.size > 0));
     }
 
     function checkReports() {
-      if (!registrationComplete || !reports.has(0) || pending.size) return;
+      if (!registrationComplete || !completed.has(0) || pending.size) return;
       if (allowArticle || selectPreviewFrame(reports)?.isDedicatedAi) finish();
     }
 
-    function listener(msg, sender) {
+    async function probe(frameId) {
+      if (probing.has(frameId)) return;
+      probing.add(frameId);
+      const active = await isScanActive(tabId, frameId, queryId);
+      probing.delete(frameId);
+      // A final report can arrive while the status request is in flight.
+      if (finished || active || !pending.has(frameId)) return;
+      pending.delete(frameId);
+      completed.add(frameId);
+      checkReports();
+    }
+
+    function checkPendingFrames() {
+      if (!pending.size) {
+        // Retain the short fallback for pages without a discovery responder.
+        finish();
+        return;
+      }
+      for (const frameId of pending) void probe(frameId);
+    }
+
+    function listener(msg, sender, sendResponse) {
       if (
         msg?.queryId !== queryId ||
         sender.tab?.id !== tabId ||
@@ -51,11 +109,14 @@ function discoverBestFrame(tabId, { parserMode, articleEngine }) {
         return;
       }
       const { frameId } = sender;
-      if (msg.action === 'FRAME_SCAN_START' && !reports.has(frameId)) {
+      if (msg.action === 'FRAME_SCAN_START' && !completed.has(frameId)) {
         pending.add(frameId);
-      } else if (msg.action === 'FRAME_REPORT' && msg.data) {
+        sendResponse({ acknowledged: true });
+      } else if (msg.action === 'FRAME_REPORT') {
         pending.delete(frameId);
-        reports.set(frameId, { ...msg.data, frameId, isTopFrame: frameId === 0 });
+        completed.add(frameId);
+        sendResponse({ acknowledged: true });
+        if (msg.data) reports.set(frameId, { ...msg.data, frameId, isTopFrame: frameId === 0 });
         checkReports();
       }
     }
@@ -69,7 +130,8 @@ function discoverBestFrame(tabId, { parserMode, articleEngine }) {
       allowArticle = true;
       checkReports();
     }, 1500);
-    const deadline = setTimeout(finish, 5000);
+    const probeTimer = setInterval(checkPendingFrames, FRAME_PROBE_MS);
+    const deadline = setTimeout(finish, FRAME_SCAN_LIMIT_MS);
     chrome.runtime.onMessage.addListener(listener);
     chrome.tabs
       .sendMessage(tabId, {
@@ -818,15 +880,19 @@ export default defineBackground(() => {
         url: chrome.runtime.getURL(previewPath),
       });
     } else {
-      await chrome.tabs.sendMessage(
-        tab.id,
-        {
-          action: 'SHOW_TOAST',
-          message: 'Unable to open preview. Please try again.',
-          toastType: 'error',
-        },
-        { frameId: 0 },
-      );
+      try {
+        await chrome.tabs.sendMessage(
+          tab.id,
+          {
+            action: 'SHOW_TOAST',
+            message: 'Unable to open preview. Please try again.',
+            toastType: 'error',
+          },
+          { frameId: 0 },
+        );
+      } catch (err) {
+        console.warn('[AI Exporter Background] Preview notice unavailable:', err);
+      }
     }
   }
 
@@ -866,9 +932,7 @@ export default defineBackground(() => {
       }
     } else if (command === 'open_preview') {
       try {
-        const settings = await chrome.storage.sync
-          .get(['parserMode', 'articleEngine'])
-          .catch(() => ({}));
+        const settings = await getPreviewSettings();
         const preview = await requestPreview(tab, {
           action: 'COPY_CHAT',
           // The preview applies the attachments option itself, so it needs them all.
