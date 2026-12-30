@@ -17,7 +17,7 @@ import {
   extractAllTabsData,
   buildBatchAiPrompt,
 } from '../content/utils/batch-exporter.js';
-import { buildAppUri } from '../content/utils/uri-transfer.js';
+import { buildAppUri, NOTE_APP_TARGETS } from '../content/utils/uri-transfer.js';
 
 export default defineBackground(() => {
   const extVersion =
@@ -224,8 +224,7 @@ export default defineBackground(() => {
   }
 
   async function performTransfer(target, payload = '', title = 'AI Conversation', autoSend = true) {
-    const uriAppTargets = ['obsidian', 'logseq', 'bear', 'noteplan', 'drafts'];
-    if (uriAppTargets.includes(target)) {
+    if (NOTE_APP_TARGETS.includes(target)) {
       const syncData = await chrome.storage.sync.get('obsidianVaultName');
       const vault = syncData?.obsidianVaultName || '';
       const appUri = buildAppUri(target, { title, content: payload, vault });
@@ -558,9 +557,8 @@ export default defineBackground(() => {
               const autoSend = syncData?.transferAutoSend !== false;
 
               const prompt = buildBatchAiPrompt(results, customPrompt);
-              const noteAppTargets = ['obsidian', 'logseq', 'bear', 'noteplan', 'drafts'];
               const effectiveTarget =
-                targetAi && !noteAppTargets.includes(targetAi) ? targetAi : 'chatgpt';
+                targetAi && !NOTE_APP_TARGETS.includes(targetAi) ? targetAi : 'chatgpt';
               const transferRes = await performTransfer(
                 effectiveTarget,
                 prompt,
