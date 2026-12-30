@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.33.0](https://github.com/Covai-Labs/ace/compare/v1.32.0...v1.33.0) (2026-12-30)
+
+
+### Features
+
+* add experimental Safari build for macOS ([#316](https://github.com/Covai-Labs/ace/issues/316)) ([db4d063](https://github.com/Covai-Labs/ace/commit/db4d0636f45b47a5fc20ac1b568c08deaf795ba4))
+* add experimental Safari WXT build target ([#319](https://github.com/Covai-Labs/ace/issues/319)) ([6dc667e](https://github.com/Covai-Labs/ace/commit/6dc667e91a2e0cf6c20dc8ba3b831c813bdcf9a6))
+
+
+### Bug Fixes
+
+* **html:** keep escaped bracketed prose inline and wrap long URLs ([#318](https://github.com/Covai-Labs/ace/issues/318)) ([842c56d](https://github.com/Covai-Labs/ace/commit/842c56dc9cd8cf6494be9cb43dc87ee8cf78f92c))
+* **preview:** initialize Open-WebUI JSON content on load ([#314](https://github.com/Covai-Labs/ace/issues/314)) ([#315](https://github.com/Covai-Labs/ace/issues/315)) ([02acd97](https://github.com/Covai-Labs/ace/commit/02acd97c4e17bd01bc78622b90caf66491542a35))
+
 ## [1.32.0](https://github.com/Covai-Labs/ace/compare/v1.31.0...v1.32.0) (2026-12-30)
 
 
