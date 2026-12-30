@@ -158,7 +158,9 @@ export default defineConfig({
       homepage_url: 'https://ace.covai.org/',
       permissions,
       optional_permissions: optionalPermissions,
-      host_permissions: hostPermissions,
+      ...(isSafari
+        ? { host_permissions: hostPermissions }
+        : { optional_host_permissions: hostPermissions }),
       action: {
         default_popup: 'entrypoints/popup/index.html',
         default_icon: {

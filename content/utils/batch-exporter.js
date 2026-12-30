@@ -1,3 +1,4 @@
+import { injectContent } from './site-access.js';
 import JSZip from 'jszip';
 import { isAiChatUrl } from 'decant-core';
 import { isSafariExtension } from './browser-env.js';
@@ -339,40 +340,23 @@ export async function extractAllTabsData(options = {}, windowId = null, onProgre
 
   async function processTab(tab, tabIndex) {
     try {
-      let res = await sendMessageToTab(
-        tab.id,
-        {
-          action: 'COPY_CHAT',
-          format: 'markdown',
-          includeImages: options.includeImages !== false,
-          articleEngine: batchArticleEngine || 'auto',
-          parserMode: batchParserMode || 'auto',
-        },
-        1,
-        100,
-      );
-
+      if (!isSafariExtension()) await injectContent(tab.id);
+      const message = {
+        action: 'COPY_CHAT',
+        format: 'markdown',
+        includeImages: options.includeImages !== false,
+        articleEngine: batchArticleEngine || 'auto',
+        parserMode: batchParserMode || 'auto',
+      };
+      let res = await sendMessageToTab(tab.id, message, 1, 100);
       if (!res && chrome.scripting?.executeScript) {
-        try {
-          await chrome.scripting.executeScript({
-            target: { tabId: tab.id },
-            files: ['content-scripts/content.js'],
-          });
-          res = await sendMessageToTab(
-            tab.id,
-            {
-              action: 'COPY_CHAT',
-              format: 'markdown',
-              includeImages: options.includeImages !== false,
-              articleEngine: batchArticleEngine || 'auto',
-              parserMode: batchParserMode || 'auto',
-            },
-            3,
-            150,
-          );
-        } catch (injectErr) {
-          logger.warn(`Script injection failed for tab ${tab.id}:`, injectErr);
-        }
+        // Safari can have tabs predating installation. Other browsers can
+        // navigate between the first injection and message delivery.
+        await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          files: ['content-scripts/content.js'],
+        });
+        res = await sendMessageToTab(tab.id, message, 3, 150);
       }
 
       if (res && res.success && res.content) {

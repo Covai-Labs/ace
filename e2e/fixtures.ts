@@ -29,6 +29,7 @@ export const test = base.extend<ExtensionFixtures>({
       `--load-extension=${EXTENSION_PATH}`,
       '--no-sandbox',
       '--disable-gpu',
+      '--enable-unsafe-extension-debugging',
     ];
 
     if (isHeadless) {
