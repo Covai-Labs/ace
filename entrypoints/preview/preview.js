@@ -18,6 +18,7 @@ import {
 import { stripImages } from '../../content/utils/strip-images.js';
 import { stripThinking } from '../../content/utils/strip-thinking.js';
 import { applyAttachmentOption } from '../../content/utils/strip-attachments.js';
+import createDOMPurify from 'dompurify';
 import { sanitizeHtml } from '../../content/utils/sanitizer.js';
 import { katexCss, prismCss } from '../../content/lib/assets.js';
 import { initI18n, applyI18n, t } from '../../content/utils/i18n.js';
@@ -107,10 +108,15 @@ function hasUnsafeSourceResources(root) {
   return false;
 }
 
+function getPrintApi() {
+  return globalThis.browser ?? globalThis.chrome ?? null;
+}
+
 function prepareSourcePrintStyles(doc, root, head) {
+  const { runtime } = getPrintApi();
   // Reuse the bundled CSS, without relative font paths or external stylesheet loads.
-  const katexUrl = chrome.runtime.getURL('content/lib/katex/katex.min.css');
-  const prismUrl = chrome.runtime.getURL('content/lib/prismjs/prism-tomorrow.min.css');
+  const katexUrl = runtime.getURL('content/lib/katex/katex.min.css');
+  const prismUrl = runtime.getURL('content/lib/prismjs/prism-tomorrow.min.css');
   for (const link of root.querySelectorAll('link')) {
     const href = link.getAttribute('href');
     if (href !== katexUrl && href !== prismUrl) return false;
@@ -131,7 +137,7 @@ function prepareSourcePrintStyles(doc, root, head) {
   vendorStyle.textContent =
     katexCss.replace(
       /url\(fonts\/([^)]*)\)/g,
-      (_, font) => 'url("' + chrome.runtime.getURL('content/lib/katex/fonts/' + font) + '")',
+      (_, font) => 'url("' + runtime.getURL('content/lib/katex/fonts/' + font) + '")',
     ) +
     '\n' +
     prismCss;
@@ -141,7 +147,7 @@ function prepareSourcePrintStyles(doc, root, head) {
 }
 
 function addSourcePrintPolicy(doc, root, head) {
-  root.querySelectorAll('script, base, meta[http-equiv]').forEach((element) => element.remove());
+  root.querySelectorAll('script, base, meta').forEach((element) => element.remove());
   const referrer = doc.createElement('meta');
   referrer.name = 'referrer';
   referrer.content = 'no-referrer';
@@ -166,7 +172,7 @@ function addSourcePrintProbe(doc, root, head) {
 }
 
 // The source page must never load conversation-provided resources with its own credentials.
-function createSourcePrintHtml(doc) {
+function createSourcePrintDocument(doc) {
   const root = doc.documentElement.cloneNode(true);
   const head = root.querySelector('head');
   if (!head || root.querySelector('iframe, object, embed, audio, video, source, track, [srcset]')) {
@@ -176,13 +182,19 @@ function createSourcePrintHtml(doc) {
 
   root.querySelectorAll('img').forEach((image) => image.setAttribute('loading', 'eager'));
   if (!prepareSourcePrintStyles(doc, root, head)) return null;
+  // Clean the clone in its own realm before adding our CSP and referrer metadata.
+  const purify = createDOMPurify(doc.defaultView);
+  if (!purify.isSupported) return null;
+  purify.sanitize(root, { IN_PLACE: true, WHOLE_DOCUMENT: true });
+  if (root.querySelector('head') !== head || !root.querySelector('body')) return null;
   addSourcePrintPolicy(doc, root, head);
   addSourcePrintProbe(doc, root, head);
-  return '<!DOCTYPE html>\n' + root.outerHTML;
+  // Normalize lone surrogates before the document crosses the extension API boundary.
+  return { srcdoc: root.outerHTML.toWellFormed() };
 }
 
 // This function runs in the source tab, so it must not depend on extension-page closures.
-async function printInSourceTab(html, title, expectedOrigin) {
+async function printInSourceTab({ srcdoc }, title, expectedOrigin) {
   const frameId = 'ace-isolated-print-frame';
   const matchesOrigin = () => window.location.origin === expectedOrigin;
 
@@ -274,7 +286,7 @@ async function printInSourceTab(html, title, expectedOrigin) {
       frame.addEventListener('load', () => resolve(true), { once: true });
       loadTimer = setTimeout(() => resolve(false), 10000);
     });
-    frame.srcdoc = html;
+    frame.srcdoc = '<!DOCTYPE html>\n' + srcdoc;
     document.body.appendChild(frame);
     if (!(await loaded)) return false;
     clearTimeout(loadTimer);
@@ -1143,12 +1155,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       recalculateContent();
     });
   }
-  const getPrintApi = () => {
-    if (typeof browser !== 'undefined') return browser;
-    if (typeof chrome !== 'undefined') return chrome;
-    return null;
-  };
-
   const isMatchingSourceTab = (srcTab) => {
     if (!srcTab?.url || !/^https?:\/\//i.test(srcTab.url) || srcTab.discarded) return false;
     return new URL(srcTab.url).origin === previewSourceTabOrigin;
@@ -1200,8 +1206,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       const srcTab = await api.tabs.get(previewSourceTabId);
       if (!isMatchingSourceTab(srcTab)) return 'fallback';
-      const printHtml = createSourcePrintHtml(doc);
-      if (!printHtml) return 'fallback';
+      const printDocument = createSourcePrintDocument(doc);
+      if (!printDocument) return 'fallback';
       previewTab = await api.tabs.getCurrent();
       if (!Number.isInteger(previewTab?.id)) return 'fallback';
 
@@ -1211,7 +1217,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const [injectionResult] = await api.scripting.executeScript({
         target: { tabId: srcTab.id, frameIds: [0] },
         func: printInSourceTab,
-        args: [printHtml, cleanTitle, previewSourceTabOrigin],
+        args: [printDocument, cleanTitle, previewSourceTabOrigin],
       });
       result = getSourcePrintResult(injectionResult?.result);
       return result;
