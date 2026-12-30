@@ -112,18 +112,29 @@ function getPrintApi() {
   return globalThis.browser ?? globalThis.chrome ?? null;
 }
 
+function copySourcePrintStyles(doc, head) {
+  for (const source of doc.head.querySelectorAll('style')) {
+    const style = doc.createElement('style');
+    style.textContent = source.textContent;
+    if (source.media) style.media = source.media;
+    head.appendChild(style);
+  }
+}
+
 function prepareSourcePrintStyles(doc, root, head) {
-  const { runtime } = getPrintApi();
+  const runtime = getPrintApi()?.runtime;
+  if (typeof runtime?.getURL !== 'function') return false;
   // Reuse the bundled CSS, without relative font paths or external stylesheet loads.
   const katexUrl = runtime.getURL('content/lib/katex/katex.min.css');
   const prismUrl = runtime.getURL('content/lib/prismjs/prism-tomorrow.min.css');
-  for (const link of root.querySelectorAll('link')) {
+  for (const link of doc.querySelectorAll('link')) {
     const href = link.getAttribute('href');
     if (href !== katexUrl && href !== prismUrl) return false;
-    link.remove();
   }
 
+  copySourcePrintStyles(doc, head);
   for (const style of root.querySelectorAll('style')) {
+    if (/<\/style/i.test(style.textContent)) return false;
     if (katexCss) style.textContent = style.textContent.replace(katexCss, '');
     if (prismCss) style.textContent = style.textContent.replace(prismCss, '');
   }
@@ -146,18 +157,18 @@ function prepareSourcePrintStyles(doc, root, head) {
   return true;
 }
 
-function addSourcePrintPolicy(doc, root, head) {
-  root.querySelectorAll('script, base, meta').forEach((element) => element.remove());
+function addSourcePrintPolicy(doc, head) {
+  const charset = doc.createElement('meta');
+  charset.setAttribute('charset', 'utf-8');
   const referrer = doc.createElement('meta');
   referrer.name = 'referrer';
   referrer.content = 'no-referrer';
-  head.prepend(referrer);
   const policy = doc.createElement('meta');
   policy.httpEquiv = 'Content-Security-Policy';
   policy.content =
     "default-src 'none'; style-src 'unsafe-inline'; img-src data:; " +
     "font-src data: chrome-extension: moz-extension:; base-uri 'none'; form-action 'none'";
-  head.prepend(policy);
+  head.prepend(charset, policy, referrer);
 }
 
 function addSourcePrintProbe(doc, root, head) {
@@ -173,24 +184,34 @@ function addSourcePrintProbe(doc, root, head) {
 
 // The source page must never load conversation-provided resources with its own credentials.
 function createSourcePrintDocument(doc) {
-  const root = doc.documentElement.cloneNode(true);
-  const head = root.querySelector('head');
-  if (!head || root.querySelector('iframe, object, embed, audio, video, source, track, [srcset]')) {
+  if (!doc.head || !doc.body || !doc.defaultView) return null;
+  if (doc.querySelector('iframe, object, embed, audio, video, source, track, [srcset]'))
     return null;
-  }
-  if (hasUnsafeSourceResources(root)) return null;
+  if (hasUnsafeSourceResources(doc)) return null;
 
-  root.querySelectorAll('img').forEach((image) => image.setAttribute('loading', 'eager'));
-  if (!prepareSourcePrintStyles(doc, root, head)) return null;
-  // Clean the clone in its own realm before adding our CSP and referrer metadata.
+  // Sanitize only a detached copy. Build the surrounding document from known fields.
   const purify = createDOMPurify(doc.defaultView);
   if (!purify.isSupported) return null;
-  purify.sanitize(root, { IN_PLACE: true, WHOLE_DOCUMENT: true });
-  if (root.querySelector('head') !== head || !root.querySelector('body')) return null;
-  addSourcePrintPolicy(doc, root, head);
+  const body = doc.body.cloneNode(true);
+  purify.sanitize(body, { IN_PLACE: true });
+  body.querySelectorAll('img').forEach((image) => image.setAttribute('loading', 'eager'));
+
+  const root = doc.createElement('html');
+  const head = doc.createElement('head');
+  const title = doc.createElement('title');
+  title.textContent = doc.title;
+  head.appendChild(title);
+  root.lang = doc.documentElement.lang;
+  root.dir = doc.documentElement.dir;
+  const theme = doc.documentElement.dataset.theme;
+  if (theme) root.dataset.theme = theme;
+  root.append(head, body);
+
+  if (!prepareSourcePrintStyles(doc, root, head)) return null;
+  addSourcePrintPolicy(doc, head);
   addSourcePrintProbe(doc, root, head);
-  // Normalize lone surrogates before the document crosses the extension API boundary.
-  return { srcdoc: root.outerHTML.toWellFormed() };
+  // Unicode mode matches lone surrogates without splitting valid pairs.
+  return { srcdoc: root.outerHTML.replace(/[\uD800-\uDFFF]/gu, '\uFFFD') };
 }
 
 // This function runs in the source tab, so it must not depend on extension-page closures.
