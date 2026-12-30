@@ -6,6 +6,86 @@ import {
 } from '../content/utils/batch-exporter.js';
 import { buildAppUri } from '../content/utils/uri-transfer.js';
 
+function scoreFrameReport(report) {
+  return (report.count || 0) * 10 + (report.isTopFrame ? 5 : 0);
+}
+
+function selectPreviewFrame(reports) {
+  const available = [...reports.values()].filter((report) => report.available);
+  const chats = available.filter((report) => report.isDedicatedAi && report.count > 0);
+  const candidates = chats.length ? chats : available;
+  return candidates.sort((a, b) => scoreFrameReport(b) - scoreFrameReport(a))[0] || null;
+}
+
+function discoverBestFrame(tabId, { parserMode, articleEngine }) {
+  return new Promise((resolve) => {
+    const reports = new Map();
+    const pending = new Set();
+    const queryId = crypto.randomUUID();
+    let registrationComplete = false;
+    let allowArticle = false;
+    let finished = false;
+
+    function finish() {
+      if (finished) return;
+      finished = true;
+      clearTimeout(registrationTimer);
+      clearTimeout(articleTimer);
+      clearTimeout(deadline);
+      chrome.runtime.onMessage.removeListener(listener);
+      // A known slow parser may still hold the actual conversation.
+      resolve(pending.size ? { incomplete: true } : selectPreviewFrame(reports));
+    }
+
+    function checkReports() {
+      if (!registrationComplete || !reports.has(0) || pending.size) return;
+      if (allowArticle || selectPreviewFrame(reports)?.isDedicatedAi) finish();
+    }
+
+    function listener(msg, sender) {
+      if (
+        msg?.queryId !== queryId ||
+        sender.tab?.id !== tabId ||
+        !Number.isInteger(sender.frameId)
+      ) {
+        return;
+      }
+      const { frameId } = sender;
+      if (msg.action === 'FRAME_SCAN_START' && !reports.has(frameId)) {
+        pending.add(frameId);
+      } else if (msg.action === 'FRAME_REPORT' && msg.data) {
+        pending.delete(frameId);
+        reports.set(frameId, { ...msg.data, frameId, isTopFrame: frameId === 0 });
+        checkReports();
+      }
+    }
+
+    // Allow frames to register before choosing a result. Parsing may take much longer.
+    const registrationTimer = setTimeout(() => {
+      registrationComplete = true;
+      checkReports();
+    }, 350);
+    const articleTimer = setTimeout(() => {
+      allowArticle = true;
+      checkReports();
+    }, 1500);
+    const deadline = setTimeout(finish, 5000);
+    chrome.runtime.onMessage.addListener(listener);
+    chrome.tabs
+      .sendMessage(tabId, {
+        action: 'DISCOVER_FRAMES',
+        queryId,
+        trackPending: true,
+        force: false,
+        parserMode: parserMode || 'auto',
+        articleEngine: articleEngine || 'auto',
+      })
+      .catch(() => {
+        // A frame may still send a report even if the acknowledgement channel closes.
+      });
+  });
+}
+
 export default defineBackground(() => {
   const extVersion =
     typeof chrome !== 'undefined' && chrome.runtime?.getManifest
@@ -658,46 +738,6 @@ export default defineBackground(() => {
     }
   }
 
-  function scoreFrameReport(report) {
-    return (
-      (report.isDedicatedAi ? 1000 : 0) + (report.count || 0) * 10 + (report.isTopFrame ? 5 : 0)
-    );
-  }
-
-  function discoverBestFrame(tabId, { parserMode, articleEngine }) {
-    return new Promise((resolve) => {
-      const reports = [];
-      const queryId = `${Date.now()}_${Math.random()}`;
-      const listener = (msg, sender) => {
-        if (
-          msg?.action !== 'FRAME_REPORT' ||
-          msg.queryId !== queryId ||
-          sender.tab?.id !== tabId ||
-          !Number.isInteger(sender.frameId) ||
-          !msg.data?.available
-        )
-          return;
-        reports.push({ ...msg.data, frameId: sender.frameId });
-      };
-      const finish = () => {
-        chrome.runtime.onMessage.removeListener(listener);
-        reports.sort((a, b) => scoreFrameReport(b) - scoreFrameReport(a));
-        resolve(reports[0] || null);
-      };
-      chrome.runtime.onMessage.addListener(listener);
-      setTimeout(finish, 350);
-      chrome.tabs
-        .sendMessage(tabId, {
-          action: 'DISCOVER_FRAMES',
-          queryId,
-          force: false,
-          parserMode: parserMode || 'auto',
-          articleEngine: articleEngine || 'auto',
-        })
-        .catch(() => {});
-    });
-  }
-
   async function requestTopFramePreview(tab, payload) {
     let response;
     let sourceOrigin = null;
@@ -723,7 +763,7 @@ export default defineBackground(() => {
   async function requestFramePreview(tabId, payload, frameId) {
     try {
       if (Number.isInteger(frameId)) {
-        return await chrome.tabs.sendMessage(tabId, payload, { frameId });
+        return await chrome.tabs.sendMessage(tabId, { ...payload, directed: true }, { frameId });
       }
       return await chrome.tabs.sendMessage(tabId, payload);
     } catch (err) {
@@ -736,7 +776,9 @@ export default defineBackground(() => {
     let response;
     let sourceOrigin = null;
     const bestFrame = await discoverBestFrame(tab.id, payload);
-    if (!bestFrame || bestFrame.frameId === 0) {
+    if (bestFrame?.incomplete) {
+      response = { success: false, error: 'Frame discovery timed out' };
+    } else if (!bestFrame || bestFrame.frameId === 0) {
       ({ response, sourceOrigin } = await requestTopFramePreview(tab, payload));
     } else {
       response = await requestFramePreview(tab.id, payload, bestFrame.frameId);
@@ -754,6 +796,38 @@ export default defineBackground(() => {
       previewSourceTabOrigin: sourceOrigin,
       previewSourceTabVerified: Boolean(sourceOrigin && Number.isInteger(tab.id)),
     };
+  }
+
+  async function openCommandPreview(tab, previewPath, format, preview) {
+    const { response, previewSourceTabId, previewSourceTabOrigin, previewSourceTabVerified } =
+      preview;
+    if (response && response.success) {
+      await chrome.storage.local.set({
+        previewConversation: response.conversation || null,
+        previewContent: response.content,
+        previewTitle: tab.title || 'AI Conversation',
+        previewFormat: format,
+        previewFilename: null,
+        previewSourceTabId,
+        previewSourceTabOrigin,
+        previewSourceTabVerified,
+        autoPrint: format === 'pdf',
+        autoDownloadPng: format === 'png',
+      });
+      await chrome.tabs.create({
+        url: chrome.runtime.getURL(previewPath),
+      });
+    } else {
+      await chrome.tabs.sendMessage(
+        tab.id,
+        {
+          action: 'SHOW_TOAST',
+          message: 'Unable to open preview. Please try again.',
+          toastType: 'error',
+        },
+        { frameId: 0 },
+      );
+    }
   }
 
   async function handleCommand(
@@ -792,42 +866,18 @@ export default defineBackground(() => {
       }
     } else if (command === 'open_preview') {
       try {
-        let parserMode = 'auto';
-        let articleEngine = 'auto';
-        try {
-          const syncSettings = await chrome.storage.sync.get(['parserMode', 'articleEngine']);
-          if (syncSettings?.parserMode) parserMode = syncSettings.parserMode;
-          if (syncSettings?.articleEngine) articleEngine = syncSettings.articleEngine;
-        } catch {
-          // Use defaults
-        }
-
-        const { response, previewSourceTabId, previewSourceTabOrigin, previewSourceTabVerified } =
-          await requestPreview(tab, {
-            action: 'COPY_CHAT',
-            // The preview applies the attachments option itself, so it needs them all.
-            includeAttachments: true,
-            format: format === 'pdf' ? 'html' : 'markdown',
-            parserMode,
-            articleEngine,
-          });
-        if (response && response.success) {
-          await chrome.storage.local.set({
-            previewConversation: response.conversation || null,
-            previewContent: response.content,
-            previewTitle: tab.title || 'AI Conversation',
-            previewFormat: format,
-            previewFilename: null,
-            previewSourceTabId,
-            previewSourceTabOrigin,
-            previewSourceTabVerified,
-            autoPrint: format === 'pdf',
-            autoDownloadPng: format === 'png',
-          });
-          await chrome.tabs.create({
-            url: chrome.runtime.getURL(previewPath),
-          });
-        }
+        const settings = await chrome.storage.sync
+          .get(['parserMode', 'articleEngine'])
+          .catch(() => ({}));
+        const preview = await requestPreview(tab, {
+          action: 'COPY_CHAT',
+          // The preview applies the attachments option itself, so it needs them all.
+          includeAttachments: true,
+          format: format === 'pdf' ? 'html' : 'markdown',
+          parserMode: settings?.parserMode || 'auto',
+          articleEngine: settings?.articleEngine || 'auto',
+        });
+        await openCommandPreview(tab, previewPath, format, preview);
       } catch (err) {
         console.warn('[AI Exporter Background] Shortcut open_preview failed:', err);
       }
