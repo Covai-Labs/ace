@@ -76,6 +76,8 @@ jobs:
           npm run zip:edge
           npm run build:firefox
           npm run zip:firefox
+          npm run build:safari
+          npm run zip:safari
 
       - name: Run tests (including manifest version check)
         run: npm test
@@ -102,6 +104,7 @@ jobs:
             .output/ai-chat-exporter-chromium.zip
             .output/ai-chat-exporter-edge.zip
             .output/ai-chat-exporter-firefox.zip
+            .output/ai-chat-exporter-safari.zip
             .output/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -27,7 +27,11 @@ test('built extension manifests match package.json version if built', () => {
   const pkgPath = path.resolve('package.json');
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
 
-  const targets = ['.output/chrome-mv3/manifest.json', '.output/firefox-mv3/manifest.json'];
+  const targets = [
+    '.output/chrome-mv3/manifest.json',
+    '.output/firefox-mv3/manifest.json',
+    '.output/safari-mv3/manifest.json',
+  ];
   for (const targetPath of targets) {
     const fullPath = path.resolve(targetPath);
     if (fs.existsSync(fullPath)) {
