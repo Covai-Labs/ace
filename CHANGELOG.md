@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.32.0](https://github.com/Covai-Labs/ace/compare/v1.31.0...v1.32.0) (2026-12-30)
+
+
+### Features
+
+* **chatgpt:** support Dec 2026 DOM and paginated API ([#290](https://github.com/Covai-Labs/ace/issues/290)) ([118eb0c](https://github.com/Covai-Labs/ace/commit/118eb0c8fe873010324ad21d94cf764ec58b043b))
+
+
+### Bug Fixes
+
+* **decant-core:** append Copilot API sources list and fallback ref IDs ([#304](https://github.com/Covai-Labs/ace/issues/304)) ([27488a7](https://github.com/Covai-Labs/ace/commit/27488a7ef39de832e9b64d6ef2f138dd2ebe9498))
+* **decant-core:** compact Gemini Deep Research citations and escape table pipes ([#303](https://github.com/Covai-Labs/ace/issues/303)) ([9aa79ea](https://github.com/Covai-Labs/ace/commit/9aa79ea7ef9804da9dd4f800a8331930852a3859))
+* **decant-core:** resolve consumer Copilot citations from sourceAttributions ([#306](https://github.com/Covai-Labs/ace/issues/306)) ([8e0213c](https://github.com/Covai-Labs/ace/commit/8e0213c480471da71b759a390b1a8f2605259557))
+* **gemini:** normalize Steps, Callout, and Elicitations XML tags in API exports ([#293](https://github.com/Covai-Labs/ace/issues/293)) ([a4350fc](https://github.com/Covai-Labs/ace/commit/a4350fca65db2eb199830baf67001d820559e628))
+* **markdown:** require message numbering when table of contents is enabled ([#309](https://github.com/Covai-Labs/ace/issues/309)) ([dd0706b](https://github.com/Covai-Labs/ace/commit/dd0706b3f14776e643583a7867839108b644368f))
+* **popup:** prevent desktop popup collapse by scoping mobile styles to Android ([#308](https://github.com/Covai-Labs/ace/issues/308)) ([811ff8c](https://github.com/Covai-Labs/ace/commit/811ff8c8f0d7604844a7b78a5a63f1b27164c118))
+* prevent duplicate content script injection and double downloads ([#311](https://github.com/Covai-Labs/ace/issues/311)) ([946aa6d](https://github.com/Covai-Labs/ace/commit/946aa6d5322149cfe253c47918aa1c3844513f0a))
+
 ## [1.31.0](https://github.com/Covai-Labs/ace/compare/v1.30.1...v1.31.0) (2026-12-21)
 
 
