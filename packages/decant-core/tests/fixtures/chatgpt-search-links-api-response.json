@@ -1,0 +1,47 @@
+{
+  "title": "Search links",
+  "message": {
+    "author": { "role": "assistant" },
+    "content": {
+      "content_type": "text",
+      "parts": [
+        "1. <Link url={turn100001search0.url.uri}>First Song – Example Band</Link>\n2. <Link url={turn100001search12.url.uri}>Second Song – Example Duo</Link>\n3. <Link url={turn100001search7.url.uri}>Unknown Song</Link>\n\nInline `<Link url={turn100001search0.url.uri}>code</Link>` stays.\n\n```jsx\n<Link url={turn100001search0.url.uri}>code</Link>\n```"
+      ]
+    },
+    "metadata": {
+      "content_references": [],
+      "search_result_groups": [
+        {
+          "entries": [
+            {
+              "type": "search_result",
+              "url": "https://music.example.com/album/first-song/1?i=2",
+              "title": "First Song by Example Band",
+              "snippet": "Example snippet",
+              "ref_id": {
+                "turn_index": 100001,
+                "ref_type": "search",
+                "ref_index": 0
+              },
+              "result_type": "web",
+              "attribution": "music.example.com"
+            },
+            {
+              "type": "search_result",
+              "url": "https://music.example.com/song/12",
+              "title": "Second Song by Example Duo",
+              "snippet": "Example snippet",
+              "ref_id": {
+                "turn_index": 100001,
+                "ref_type": "search",
+                "ref_index": 12
+              },
+              "result_type": "web",
+              "attribution": "music.example.com"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

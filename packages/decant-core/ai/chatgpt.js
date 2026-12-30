@@ -451,6 +451,18 @@ function cleanApiPartText(partText) {
   ).trim();
 }
 
+// Web search results, keyed by the id that <Link url={turn…search….url.uri}>
+// tags in the answer text use. These tags have no content_references entry.
+function addSearchResults(citeMap, metadata) {
+  for (const group of metadata?.search_result_groups ?? []) {
+    for (const entry of group?.entries ?? []) {
+      const ref = entry?.ref_id;
+      if (!ref || !entry.url) continue;
+      citeMap[`turn${ref.turn_index}${ref.ref_type}${ref.ref_index}`] = [entry];
+    }
+  }
+}
+
 // Linearize the newer backend-api conversation shape, which returns a
 // `messages` array instead of a `mapping` tree. Output segments match the
 // mapping-based linearize() format ({ type: "text" | "thought" | "image" })
@@ -648,6 +660,7 @@ export function linearizeMessagesArray(apiMessages, includeImages) {
     // Citation / image-group references, mirroring the mapping path.
     const citeMap = {};
     const imageGroupMap = {};
+    addSearchResults(citeMap, msg?.metadata);
     for (const ref of msg?.metadata?.content_references ?? []) {
       if (ref.matched_text) {
         if (ref.items?.length) citeMap[ref.matched_text] = ref.items;
@@ -916,6 +929,7 @@ export function linearize(mapping, includeImages, currentNodeId) {
       if (segments.length) {
         const citeMap = {};
         const imageGroupMap = {};
+        addSearchResults(citeMap, msg?.metadata);
         for (const ref of msg?.metadata?.content_references ?? []) {
           if (ref.matched_text) {
             if (ref.items?.length) citeMap[ref.matched_text] = ref.items;
@@ -1039,6 +1053,16 @@ function cleanMarkdownFromApi(text, citeMap, imageGroupMap) {
         return `[${label}](${item.url})`;
       });
       return ` (${formatted.join(", ")})`;
+    },
+  );
+
+  // 5. Replace <Link url={turn0search0.url.uri}>label</Link> tags, except in code
+  text = text.replace(
+    /```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`|<Link\s+url=\{(turn\d+[a-z_]+\d+)\.url\.uri\}>([\s\S]*?)<\/Link>/g,
+    (match, refId, label) => {
+      if (!refId) return match;
+      const url = citeMap?.[refId]?.[0]?.url;
+      return url ? `[${label.trim()}](${url})` : label.trim();
     },
   );
 
