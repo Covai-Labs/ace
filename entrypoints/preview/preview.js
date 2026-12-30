@@ -127,7 +127,7 @@ function prepareSourcePrintStyles(doc, root, head) {
   // Reuse the bundled CSS, without relative font paths or external stylesheet loads.
   const katexUrl = runtime.getURL('content/lib/katex/katex.min.css');
   const prismUrl = runtime.getURL('content/lib/prismjs/prism-tomorrow.min.css');
-  for (const link of doc.querySelectorAll('link')) {
+  for (const link of doc.querySelectorAll('link[rel~="stylesheet" i]')) {
     const href = link.getAttribute('href');
     if (href !== katexUrl && href !== prismUrl) return false;
   }
@@ -138,7 +138,8 @@ function prepareSourcePrintStyles(doc, root, head) {
     if (katexCss) style.textContent = style.textContent.replace(katexCss, '');
     if (prismCss) style.textContent = style.textContent.replace(prismCss, '');
   }
-  for (const element of root.querySelectorAll('style, [style]')) {
+  // querySelectorAll only visits descendants. Check the root's inline style too.
+  for (const element of [root, ...root.querySelectorAll('style, [style]')]) {
     const css = element.matches('style') ? element.textContent : element.getAttribute('style');
     // Keep the existing preview for CSS that could request additional resources.
     if (/@import\b|url\s*\(|image-set\s*\(/i.test(css)) return false;
@@ -201,10 +202,10 @@ function createSourcePrintDocument(doc) {
   const title = doc.createElement('title');
   title.textContent = doc.title;
   head.appendChild(title);
-  root.lang = doc.documentElement.lang;
-  root.dir = doc.documentElement.dir;
-  const theme = doc.documentElement.dataset.theme;
-  if (theme) root.dataset.theme = theme;
+  for (const name of ['lang', 'dir', 'class', 'data-theme', 'style']) {
+    const value = doc.documentElement.getAttribute(name);
+    if (value?.trim()) root.setAttribute(name, value);
+  }
   root.append(head, body);
 
   if (!prepareSourcePrintStyles(doc, root, head)) return null;
@@ -1184,7 +1185,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   const activatePrintTab = async (api, tab) => {
     await api.tabs.update(tab.id, { active: true });
     if (Number.isInteger(tab.windowId) && api.windows?.update) {
-      await api.windows.update(tab.windowId, { focused: true }).catch(() => {});
+      await api.windows.update(tab.windowId, { focused: true }).catch((err) => {
+        console.warn('[Preview] Could not focus the window:', err);
+      });
     }
   };
 
