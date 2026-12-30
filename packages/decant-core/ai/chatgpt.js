@@ -984,35 +984,51 @@ export function linearize(mapping, includeImages, currentNodeId) {
   return messages;
 }
 
-const CODE_PATTERNS = [
-  // Fenced block, up to a fence of at least the same length or the end of text
-  /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t>]*\1[`~]*[ \t]*$|(?![\s\S]))/gm,
-  // Inline code
-  /(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)/g,
-];
-
+const CODE_FENCE = /^[ \t>]*(?:[-*+] +|\d+[.)] +)?(`{3,}(?!.*`)|~{3,})/;
+const INLINE_CODE = /(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g;
 const SEARCH_LINK_PATTERNS = [
   // <Link url={turn0search0.url.uri}>label</Link>
-  /<Link\s+url=\{(?<refId>turn\d+[a-z_]+\d+)\.url\.uri\}>(?<label>[\s\S]*?)<\/Link>/g,
+  /<Link\s+url=\{(?<refId>turn\d+[a-z_]+\d+)\.url\.uri\}>(?<label>.*?)<\/Link>/g,
   // [label]({turn0search0.url.uri})
-  /\[(?<label>(?:[^[\]\n]|\[[^[\]\n]*\])*)\]\(\{(?<refId>turn\d+[a-z_]+\d+)\.url\.uri\}\)/g,
+  /\[(?<label>(?:[^[\]]|\[[^[\]]*\])*)\]\(\{(?<refId>turn\d+[a-z_]+\d+)\.url\.uri\}\)/g,
 ];
 
+function replaceSearchLinks(line, pattern, citeMap) {
+  const code = [...line.matchAll(INLINE_CODE)];
+  return line.replace(pattern, (match, ...args) => {
+    const { refId, label } = args.at(-1);
+    const offset = args.at(-3);
+    if (code.some((c) => offset >= c.index && offset < c.index + c[0].length))
+      return match;
+    const url = citeMap?.[refId]?.[0]?.url
+      .replaceAll("(", "%28")
+      .replaceAll(")", "%29");
+    return url ? `[${label.trim()}](${url})` : label.trim();
+  });
+}
+
+// Turn links to web search results into Markdown links, except in code.
 function resolveSearchLinks(text, citeMap) {
-  for (const pattern of SEARCH_LINK_PATTERNS) {
-    const code = CODE_PATTERNS.flatMap((re) => [...text.matchAll(re)]);
-    text = text.replace(pattern, (match, ...args) => {
-      const { refId, label } = args.at(-1);
-      const offset = args.at(-3);
-      if (code.some((c) => offset >= c.index && offset < c.index + c[0].length))
-        return match;
-      const url = citeMap?.[refId]?.[0]?.url
-        .replaceAll("(", "%28")
-        .replaceAll(")", "%29");
-      return url ? `[${label.trim()}](${url})` : label.trim();
-    });
-  }
-  return text;
+  let openFence = "";
+  return text
+    .split("\n")
+    .map((line) => {
+      const fence = line.match(CODE_FENCE)?.[1];
+      if (openFence) {
+        if (fence?.startsWith(openFence) && line.trimEnd().endsWith(fence))
+          openFence = "";
+        return line;
+      }
+      if (fence) {
+        openFence = fence;
+        return line;
+      }
+      return SEARCH_LINK_PATTERNS.reduce(
+        (result, pattern) => replaceSearchLinks(result, pattern, citeMap),
+        line,
+      );
+    })
+    .join("\n");
 }
 
 function cleanMarkdownFromApi(text, citeMap, imageGroupMap) {
