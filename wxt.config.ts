@@ -87,6 +87,15 @@ export default defineConfig({
         manifest.sidebar_action.default_title = '__MSG_extensionShortName__';
         manifest.sidebar_action.open_at_install = false;
       }
+      if (wxt.config.browser === 'safari') {
+        delete manifest.side_panel;
+        if (Array.isArray(manifest.permissions)) {
+          manifest.permissions = manifest.permissions.filter((p) => p !== 'sidePanel');
+        }
+        if (manifest.commands) {
+          delete manifest.commands.open_sidepanel;
+        }
+      }
     },
   },
   vite: () => ({
@@ -125,9 +134,10 @@ export default defineConfig({
   manifest: ({ browser }) => {
     const isFirefox = browser === 'firefox';
     const isEdge = browser === 'edge';
+    const isSafari = browser === 'safari';
 
     const permissions = ['activeTab', 'tabs', 'scripting', 'storage', 'contextMenus'];
-    if (!isFirefox) {
+    if (!isFirefox && !isSafari) {
       permissions.push('sidePanel');
     }
 
@@ -222,7 +232,7 @@ export default defineConfig({
       ],
     };
 
-    if (!isFirefox) {
+    if (!isFirefox && !isSafari) {
       baseManifest.side_panel = {
         default_path: 'entrypoints/sidepanel/index.html',
       };

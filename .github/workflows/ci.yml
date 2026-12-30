@@ -73,6 +73,7 @@ jobs:
         run: |
           npm run build
           npm run build:firefox
+          npm run build:safari
 
       - name: Run tests (including manifest version check)
         run: npm test
