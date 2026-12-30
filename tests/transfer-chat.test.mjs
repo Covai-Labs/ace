@@ -16,12 +16,5 @@ test('popup includes transfer section and continue button', () => {
 test('background handles TRANSFER_CHAT and target platform URLs', () => {
   assert.match(backgroundJs, /TRANSFER_CHAT/);
   assert.match(backgroundJs, /pendingContinuation/);
-  assert.match(
-    fs.readFileSync('content/utils/site-access.js', 'utf8'),
-    /https:\/\/claude\.ai\/new/,
-  );
-  assert.match(
-    fs.readFileSync('content/utils/site-access.js', 'utf8'),
-    /https:\/\/chat\.deepseek\.com\//,
-  );
+  assert.match(backgroundJs, /getTransferTarget\(target\)/);
 });

@@ -1,5 +1,9 @@
 import {
-  PLATFORM_URLS,
+  getTransferTarget,
+  TRANSFER_TARGETS,
+  TRANSFER_TARGET_IDS,
+} from '../content/transfer/targets.js';
+import {
   destinationAccess,
   injectContent,
   requestDestination,
@@ -27,25 +31,6 @@ export default defineBackground(() => {
     chrome.runtime.setUninstallURL(UNINSTALL_URL);
   }
 
-  const TRANSFER_TARGETS = [
-    { id: 'chatgpt', label: 'ChatGPT' },
-    { id: 'claude', label: 'Claude' },
-    { id: 'gemini', label: 'Gemini' },
-    { id: 'deepseek', label: 'DeepSeek' },
-    { id: 'perplexity', label: 'Perplexity' },
-    { id: 'qwen', label: 'Qwen' },
-    { id: 'mistral', label: 'Mistral' },
-    { id: 'lumo', label: 'Lumo' },
-    { id: 'copilot', label: 'Copilot' },
-    { id: 'meta', label: 'Meta AI' },
-    { id: 'z_ai', label: 'Z.ai' },
-    { id: 'grok', label: 'Grok' },
-    { id: 'dola', label: 'Dola' },
-  ];
-
-  const TRANSFER_TARGET_IDS = TRANSFER_TARGETS.map((t) => t.id);
-
-  // Transfer-only registry (12 targets). Export/parsing still supports all platforms.
   const SUPPORTED_DOCUMENT_URL_PATTERNS = ['<all_urls>'];
 
   let setupContextMenusSeq = 0;
@@ -249,7 +234,8 @@ export default defineBackground(() => {
       return { success: true, uri: appUri };
     }
 
-    if (!TRANSFER_TARGET_IDS.includes(target)) {
+    const destination = getTransferTarget(target);
+    if (!destination) {
       throw new Error(`Unsupported transfer target: ${target}`);
     }
 
@@ -262,7 +248,7 @@ export default defineBackground(() => {
       throw new Error('Transfer payload is too large.');
     }
 
-    const url = PLATFORM_URLS[target] || 'https://chatgpt.com/';
+    const { url } = destination;
     const tab = await chrome.tabs.create({ url });
     const base = {
       targetPlatform: target,
@@ -306,19 +292,19 @@ export default defineBackground(() => {
   }
 
   async function handleTransferContextMenu(targetId, info, tab) {
-    try {
-      const granted = await requestDestination(targetId);
-      await injectContent(tab.id, true);
-      if (!granted) {
+    let selectedText = info.selectionText?.trim() || '';
+    const granted = await requestDestination(targetId);
+    if (!granted) {
+      try {
+        await injectContent(tab.id);
         await chrome.tabs.sendMessage(tab.id, {
           action: 'SHOW_TOAST',
           message: 'Allow the destination in ACE’s Transfer tab, then retry.',
           toastType: 'error',
         });
-        return;
+      } catch (err) {
+        console.warn('Cannot display permission notice on this page', err);
       }
-    } catch (err) {
-      console.warn('Transfer access failed', err);
       return;
     }
     let syncData;
@@ -337,7 +323,18 @@ export default defineBackground(() => {
     const targetFrameId = typeof info.frameId === 'number' ? info.frameId : undefined;
     let sendOptions = targetFrameId !== undefined ? { frameId: targetFrameId } : undefined;
 
-    let selectedText = info.selectionText ? info.selectionText.trim() : '';
+    // Browser-provided selections are sufficient for transfer. Clipboard
+    // mirroring is best effort on pages that block content scripts.
+    if (!selectedText || copyToClipboard) {
+      try {
+        await injectContent(tab.id, true);
+      } catch (err) {
+        if (!selectedText) {
+          console.warn('Cannot extract content from this page', err);
+          return;
+        }
+      }
+    }
 
     // If info.selectionText is empty, query content script in tab
     if (!selectedText && tab && tab.id !== undefined) {

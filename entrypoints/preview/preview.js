@@ -1,3 +1,4 @@
+import { requestDestination } from '../../content/utils/site-access.js';
 import { MarkdownFormatter } from '../../content/formatters/markdown.js';
 import { TextFormatter } from '../../content/formatters/text.js';
 import { JsonFormatter } from '../../content/formatters/json.js';
@@ -1638,33 +1639,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         transferBtn.disabled = true;
         transferBtn.textContent = 'Transferring...';
 
-        let payload = '';
-        let autoSend = true;
-        let copyToClipboard = false;
-        let template;
-        try {
-          const syncData = await chrome.storage.sync.get([
-            'transferAutoSend',
-            'transferCopyToClipboard',
-            'transferPromptTemplate',
-          ]);
-          if (syncData) {
-            if (syncData.transferAutoSend !== undefined) {
-              autoSend = syncData.transferAutoSend !== false;
-            }
-            if (syncData.transferCopyToClipboard) {
-              copyToClipboard = true;
-            }
-            if (
-              typeof syncData.transferPromptTemplate === 'string' &&
-              syncData.transferPromptTemplate.includes('{history}')
-            ) {
-              template = syncData.transferPromptTemplate;
-            }
-          }
-        } catch {
-          // Defaults apply
+        if (!(await requestDestination(targetPlatform))) {
+          throw new Error('Allow access to the destination to transfer this chat.');
         }
+        let payload = '';
+        const settings = await globalThis.chrome.storage.sync
+          .get(['transferAutoSend', 'transferCopyToClipboard', 'transferPromptTemplate'])
+          .catch(() => ({}));
+        const autoSend = settings?.transferAutoSend !== false;
+        const copyToClipboard = settings?.transferCopyToClipboard;
+        const customTemplate = settings?.transferPromptTemplate;
+        const template =
+          typeof customTemplate === 'string' && customTemplate.includes('{history}')
+            ? customTemplate
+            : undefined;
         if (conversation) {
           const activeConv = getActiveConversation();
           const source = activeConv?.metadata?.Source || '';
@@ -1684,13 +1672,14 @@ document.addEventListener('DOMContentLoaded', async () => {
           }
         }
 
-        await chrome.runtime.sendMessage({
+        const result = await globalThis.chrome.runtime.sendMessage({
           action: 'TRANSFER_CHAT',
           targetPlatform: targetPlatform,
           title: title || 'AI Conversation',
-          payload: payload,
+          payload,
           autoSend,
         });
+        if (!result?.success) throw new Error(result?.error || 'No response from the extension.');
       } catch (err) {
         console.error('[Preview] Transfer chat failed:', err);
         alert('Transfer failed: ' + err.message);

@@ -1,3 +1,4 @@
+import { getTransferTarget } from '../../content/transfer/targets.js';
 import { initI18n, applyI18n, t } from '../../content/utils/i18n.js';
 import {
   normalizeMessageNumbering,
@@ -19,7 +20,6 @@ import {
   injectContent,
   requestBatchAccess,
   requestDestination,
-  PLATFORM_URLS,
 } from '../../content/utils/site-access.js';
 import { requestPermission } from '../../content/utils/permissions.js';
 import {
@@ -1159,7 +1159,7 @@ document.addEventListener('DOMContentLoaded', async () => {
               logger.warn('Failed to copy to clipboard on transfer:', err);
             }
           }
-          const transfer = await chrome.runtime.sendMessage({
+          const transfer = await globalThis.chrome.runtime.sendMessage({
             action: 'TRANSFER_CHAT',
             targetPlatform: targetPlatform,
             title: filenameInput ? filenameInput.value : 'AI Conversation',
@@ -1193,7 +1193,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   function batchTarget() {
     const target = continueTargetSelect?.value;
-    return Object.hasOwn(PLATFORM_URLS, target) ? target : 'chatgpt';
+    return getTransferTarget(target)?.id || 'chatgpt';
   }
 
   function updateBatchHint() {
@@ -1204,7 +1204,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       scope +
       (batchModeSelect?.value === 'ai'
         ? 'Transfers their content to ' +
-          new URL(PLATFORM_URLS[batchTarget()]).hostname +
+          new URL(getTransferTarget(batchTarget()).url).hostname +
           ' and may send it automatically. Change the destination in Transfer.'
         : 'Files are saved locally.') +
       (isSafariExtension() ? '' : ' Requires all-site access.');

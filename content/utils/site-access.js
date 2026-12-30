@@ -1,23 +1,9 @@
+import { getTransferTarget } from '../transfer/targets.js';
 import { isSafariExtension } from './browser-env.js';
 import { requestPermission, hasPermission } from './permissions.js';
 
-export const PLATFORM_URLS = {
-  chatgpt: 'https://chatgpt.com/',
-  claude: 'https://claude.ai/new',
-  gemini: 'https://gemini.google.com/app',
-  deepseek: 'https://chat.deepseek.com/',
-  perplexity: 'https://www.perplexity.ai/',
-  qwen: 'https://chat.qwen.ai/',
-  mistral: 'https://chat.mistral.ai/',
-  lumo: 'https://lumo.proton.me/',
-  copilot: 'https://copilot.com/',
-  meta: 'https://www.meta.ai/',
-  z_ai: 'https://chat.z.ai/',
-  grok: 'https://grok.com/',
-  dola: 'https://www.dola.com/',
-};
-
-export const allSites = { origins: ['<all_urls>'] };
+const allUrls = '<all_urls>';
+export const allSites = { origins: [allUrls] };
 
 // Call directly in the gesture handler. Firefox can lose user activation after an await.
 export function requestBatchAccess(mode) {
@@ -26,12 +12,13 @@ export function requestBatchAccess(mode) {
 }
 
 export function destinationAccess(target) {
-  return { origins: [new URL(PLATFORM_URLS[target]).origin + '/*'] };
+  const destination = getTransferTarget(target);
+  return destination ? { origins: [new URL(destination.url).origin + '/*'] } : null;
 }
 
 export async function requestDestination(target) {
-  if (isSafariExtension() || !Object.hasOwn(PLATFORM_URLS, target)) return Promise.resolve(true);
   const spec = destinationAccess(target);
+  if (isSafariExtension() || !spec) return true;
   // Shortcuts may lose activation while reading the saved target. An existing
   // grant still works even if the browser rejects a non-gesture request.
   return (await requestPermission(spec)) || hasPermission(spec);
@@ -40,11 +27,20 @@ export async function requestDestination(target) {
 // Recheck access through the browser even if the tab already has an old listener.
 // The content script guards against duplicate initialization.
 export async function injectContent(tabId, allFrames = false) {
-  if (isSafariExtension()) return;
+  const { scripting, tabs } = globalThis.chrome;
+  if (isSafariExtension()) {
+    // Existing tabs can predate installation or retain an invalidated listener.
+    try {
+      const pong = await tabs.sendMessage(tabId, { action: 'PING' }, { frameId: 0 });
+      if (pong?.ok) return;
+    } catch {
+      // No live listener. Recover using the same injection as other browsers.
+    }
+  }
   const files = ['content-scripts/content.js'];
   if (allFrames) {
     try {
-      const results = await chrome.scripting.executeScript({
+      const results = await scripting.executeScript({
         target: { tabId, allFrames: true },
         files,
       });
@@ -53,5 +49,5 @@ export async function injectContent(tabId, allFrames = false) {
       // Chromium can reject the entire call for a single inaccessible iframe.
     }
   }
-  await chrome.scripting.executeScript({ target: { tabId }, files });
+  await scripting.executeScript({ target: { tabId }, files });
 }

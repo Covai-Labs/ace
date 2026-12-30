@@ -9,10 +9,37 @@ import {
 } from '../content/utils/site-access.js';
 import { hasPermission, removePermission } from '../content/utils/permissions.js';
 
-for (const target of ['chrome', 'edge', 'firefox', 'safari']) {
-  const path = `.output/${target}-mv3/manifest.json`;
-  test(`${target} packaged host and script access`, { skip: !fs.existsSync(path) }, () => {
-    const manifest = JSON.parse(fs.readFileSync(path, 'utf8'));
+// Use literal paths for the four packages. Unbuilt targets are skipped locally.
+const packages = [
+  {
+    target: 'chrome',
+    built: fs.existsSync('.output/chrome-mv3/manifest.json'),
+    read: () => fs.readFileSync('.output/chrome-mv3/manifest.json', 'utf8'),
+    hasScript: () => fs.existsSync('.output/chrome-mv3/content-scripts/content.js'),
+  },
+  {
+    target: 'firefox',
+    built: fs.existsSync('.output/firefox-mv3/manifest.json'),
+    read: () => fs.readFileSync('.output/firefox-mv3/manifest.json', 'utf8'),
+    hasScript: () => fs.existsSync('.output/firefox-mv3/content-scripts/content.js'),
+  },
+  {
+    target: 'edge',
+    built: fs.existsSync('.output/edge-mv3/manifest.json'),
+    read: () => fs.readFileSync('.output/edge-mv3/manifest.json', 'utf8'),
+    hasScript: () => fs.existsSync('.output/edge-mv3/content-scripts/content.js'),
+  },
+  {
+    target: 'safari',
+    built: fs.existsSync('.output/safari-mv3/manifest.json'),
+    read: () => fs.readFileSync('.output/safari-mv3/manifest.json', 'utf8'),
+    hasScript: () => fs.existsSync('.output/safari-mv3/content-scripts/content.js'),
+  },
+];
+for (const { target, built, read, hasScript } of packages) {
+  test(`${target} packaged host and script access`, { skip: !built }, () => {
+    const manifest = JSON.parse(read());
+    assert.ok(hasScript());
     if (target === 'safari') {
       assert.deepEqual(manifest.host_permissions, ['<all_urls>']);
       assert.ok(manifest.content_scripts.some((s) => s.matches.includes('<all_urls>')));
@@ -23,7 +50,6 @@ for (const target of ['chrome', 'edge', 'firefox', 'safari']) {
     assert.deepEqual(manifest.optional_host_permissions, ['<all_urls>']);
     assert.ok(manifest.permissions.includes('activeTab'));
     assert.ok(manifest.permissions.includes('scripting'));
-    assert.ok(fs.existsSync(`.output/${target}-mv3/content-scripts/content.js`));
   });
 }
 
@@ -178,4 +204,88 @@ test('transfer injection waits for completion and targets the matching tab and o
   for (const id of [1, 2, 3, 4]) updated(id, { status: 'complete' });
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(calls, [1, [1, { action: 'TRY_TRANSFER_INJECT', key: 'xfer_1' }]]);
+});
+
+test('Safari reuses a live listener and recovers tabs missing one after an update', async (t) => {
+  const injections = [];
+  const probes = [];
+  mockChrome(t, {
+    runtime: { getURL: () => 'safari-web-extension://ace/' },
+    tabs: {
+      sendMessage: async (id, message, options) => {
+        probes.push([id, message.action, options.frameId]);
+        if (id === 1) return { ok: true };
+        if (id === 2) throw Error('No receiving end');
+        return undefined;
+      },
+    },
+    scripting: {
+      executeScript: async ({ target }) => {
+        injections.push(target);
+        return [{ frameId: 0 }];
+      },
+    },
+  });
+  for (const id of [1, 2, 3]) await injectContent(id, true);
+  assert.deepEqual(probes, [
+    [1, 'PING', 0],
+    [2, 'PING', 0],
+    [3, 'PING', 0],
+  ]);
+  assert.deepEqual(injections, [
+    { tabId: 2, allFrames: true },
+    { tabId: 3, allFrames: true },
+  ]);
+});
+
+test('context menu transfers browser-supplied selections even when injection is blocked, respecting denial', async (t) => {
+  const previous = globalThis.defineBackground;
+  globalThis.defineBackground = (fn) => fn;
+  t.after(() => {
+    globalThis.defineBackground = previous;
+  });
+  let clicked,
+    granted = false;
+  const stored = [],
+    opened = [];
+  mockChrome(t, {
+    contextMenus: {
+      onClicked: {
+        addListener: (fn) => {
+          clicked = fn;
+        },
+      },
+    },
+    permissions: { request: async () => granted, contains: async () => granted },
+    scripting: {
+      executeScript: async () => {
+        throw Error('restricted page');
+      },
+    },
+    storage: {
+      sync: { get: async () => ({ transferCopyToClipboard: true }) },
+      local: { get: async () => ({}), set: async (record) => stored.push(record) },
+    },
+    tabs: {
+      create: async ({ url }) => {
+        opened.push(url);
+        return { id: 33 };
+      },
+      sendMessage: async () => {
+        throw Error('No receiving end');
+      },
+    },
+  });
+  const bg = await import('../entrypoints/background.js');
+  bg.default();
+  const source = { id: 17, title: 'Example', url: 'https://example.org/' };
+  const info = { menuItemId: 'ai-exporter-transfer-claude', selectionText: 'Example excerpt' };
+  await clicked(info, source);
+  assert.deepEqual(opened, []);
+  granted = true;
+  await clicked(info, source);
+  assert.deepEqual(opened, ['https://claude.ai/new']);
+  assert.match(stored[0].xfer_33.payload, /Example excerpt/);
+  await clicked({ ...info, selectionText: '' }, source);
+  assert.equal(opened.length, 1);
 });

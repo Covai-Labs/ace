@@ -513,83 +513,46 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   // Optional Permissions Management
-  const sitesStatus = document.getElementById('perm-sites-status');
-  const sitesToggle = document.getElementById('perm-sites-toggle');
-  if (isSafariExtension()) {
-    sitesToggle?.closest('.permission-row')?.remove();
-  } else {
-    sitesToggle?.addEventListener('click', async () => {
-      sitesToggle.disabled = true;
-      try {
-        const action =
-          sitesToggle.dataset.action === 'grant' ? requestPermission : removePermission;
-        if (!(await action(allSites))) showToast('Site access unchanged.');
-        await refreshAllPermissionsUi();
-      } finally {
-        sitesToggle.disabled = false;
+  const permissionRows = [
+    { id: 'sites', spec: allSites },
+    { id: 'downloads', spec: 'downloads' },
+    { id: 'clipboard', spec: 'clipboardWrite' },
+  ]
+    .map(({ id, spec }) => ({
+      spec,
+      status: document.getElementById(`perm-${id}-status`),
+      toggle: document.getElementById(`perm-${id}-toggle`),
+    }))
+    .filter(({ spec, toggle }) => {
+      if (isSafariExtension() && spec !== 'clipboardWrite') {
+        toggle?.closest('.permission-row')?.remove();
+        return false;
       }
+      return Boolean(toggle);
     });
-  }
-  const permDownloadsStatus = document.getElementById('perm-downloads-status');
-  const permDownloadsToggle = document.getElementById('perm-downloads-toggle');
-  const permClipboardStatus = document.getElementById('perm-clipboard-status');
-  const permClipboardToggle = document.getElementById('perm-clipboard-toggle');
 
   async function refreshAllPermissionsUi() {
-    await Promise.all([
-      updatePermissionUi(allSites, sitesStatus, sitesToggle),
-      updatePermissionUi('downloads', permDownloadsStatus, permDownloadsToggle),
-      updatePermissionUi('clipboardWrite', permClipboardStatus, permClipboardToggle),
-    ]);
+    await Promise.all(
+      permissionRows.map(({ spec, status, toggle }) => updatePermissionUi(spec, status, toggle)),
+    );
   }
 
-  if (isSafariExtension()) {
-    // Safari has no downloads permission to grant
-    permDownloadsToggle?.closest('.permission-row')?.remove();
-  }
-
-  if (permDownloadsToggle) {
-    permDownloadsToggle.addEventListener('click', async () => {
-      const action = permDownloadsToggle.dataset.action;
-      permDownloadsToggle.disabled = true;
-      let ok = false;
+  for (const { spec, toggle } of permissionRows) {
+    toggle.addEventListener('click', async () => {
+      const grant = toggle.dataset.action === 'grant';
+      toggle.disabled = true;
       try {
-        if (action === 'grant') {
-          ok = await requestPermission('downloads');
-        } else {
-          ok = await removePermission('downloads');
-        }
-      } finally {
+        const ok = grant ? await requestPermission(spec) : await removePermission(spec);
         await refreshAllPermissionsUi();
-        permDownloadsToggle.disabled = false;
         if (ok) {
           showToast(t('toastSaved') || 'Preferences saved!');
-        } else if (action === 'grant') {
+        } else if (grant) {
           showToast(t('permissionDeniedToast') || 'Permission request was cancelled or denied.');
-        }
-      }
-    });
-  }
-
-  if (permClipboardToggle) {
-    permClipboardToggle.addEventListener('click', async () => {
-      const action = permClipboardToggle.dataset.action;
-      permClipboardToggle.disabled = true;
-      let ok = false;
-      try {
-        if (action === 'grant') {
-          ok = await requestPermission('clipboardWrite');
         } else {
-          ok = await removePermission('clipboardWrite');
+          showToast('Permission unchanged.');
         }
       } finally {
-        await refreshAllPermissionsUi();
-        permClipboardToggle.disabled = false;
-        if (ok) {
-          showToast(t('toastSaved') || 'Preferences saved!');
-        } else if (action === 'grant') {
-          showToast(t('permissionDeniedToast') || 'Permission request was cancelled or denied.');
-        }
+        toggle.disabled = false;
       }
     });
   }

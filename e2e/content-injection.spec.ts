@@ -24,8 +24,9 @@ test('only the invoked tab receives the content script without persistent access
       const tabs = await chrome.tabs.query({ url: 'http://localhost:3333/*' });
       return Promise.all(
         tabs.map(async (tab) => {
+          if (tab.id === undefined) return null;
           try {
-            const response = await chrome.tabs.sendMessage(tab.id!, { action: 'PING' });
+            const response = await chrome.tabs.sendMessage(tab.id, { action: 'PING' });
             return response?.ok ? tab.url : null;
           } catch {
             return null;
@@ -34,17 +35,19 @@ test('only the invoked tab receives the content script without persistent access
       ).then((results) => results.filter(Boolean));
     });
   expect(await listeners()).toEqual([]);
-  const browserSession = await context.browser()!.newBrowserCDPSession();
+  const browser = context.browser();
+  if (!browser) throw new Error('Expected a Chromium browser');
+  const browserSession = await browser.newBrowserCDPSession();
   const { targetInfos } = await browserSession.send('Target.getTargets', {
     filter: [{ type: 'tab' }],
   });
-  const targetInfo = targetInfos.find((t) => t.url === page.url())!;
+  const targetInfo = targetInfos.find((t) => t.url === page.url());
+  if (!targetInfo) throw new Error('Fixture tab missing from Chromium targets');
   await browserSession.send('Extensions.triggerAction', {
     id: extensionId,
     targetId: targetInfo.targetId,
   });
   await expect.poll(listeners).toEqual([page.url()]);
-  expect(
-    await serviceWorker.evaluate(() => chrome.permissions.contains({ origins: ['<all_urls>'] })),
-  ).toBe(false);
+  const grants = await serviceWorker.evaluate(() => chrome.permissions.getAll());
+  expect(grants.origins ?? []).toEqual([]);
 });
