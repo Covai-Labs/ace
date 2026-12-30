@@ -421,12 +421,27 @@ export default defineContentScript({
       return report;
     }
 
+    const activeFrameScans = new Set();
+
     async function reportFrame(request) {
       const { queryId, trackPending } = request;
-      if (trackPending) {
-        // Register before parsing. An empty or failed scan must also release the caller.
-        void chrome.runtime.sendMessage({ action: 'FRAME_SCAN_START', queryId }).catch(() => {});
+      if (!trackPending) return sendFrameReport(request);
+      activeFrameScans.add(queryId);
+      // Bound bookkeeping even if the parser never settles. Outlast the 70s caller.
+      const expiry = setTimeout(() => activeFrameScans.delete(queryId), 75_000);
+      try {
+        await chrome.runtime.sendMessage({ action: 'FRAME_SCAN_START', queryId }).catch((err) => {
+          logger.warn('Frame registration failed:', err);
+        });
+        await sendFrameReport(request);
+      } finally {
+        clearTimeout(expiry);
+        activeFrameScans.delete(queryId);
       }
+    }
+
+    async function sendFrameReport(request) {
+      const { queryId, trackPending } = request;
       let report;
       try {
         report = await scanFrame(request);
@@ -479,8 +494,13 @@ export default defineContentScript({
           return true;
         }
 
+        if (request.action === 'FRAME_SCAN_STATUS') {
+          sendResponse({ active: activeFrameScans.has(request.queryId) });
+          return false;
+        }
+
         if (request.action === 'DISCOVER_FRAMES') {
-          void reportFrame(request).catch((err) => logger.debug('Frame report unavailable:', err));
+          void reportFrame(request).catch((err) => logger.warn('Frame report unavailable:', err));
           sendResponse({ acknowledged: true });
           return true;
         }
@@ -723,7 +743,8 @@ export default defineContentScript({
         }
 
         if (request.action === 'COPY_CHAT') {
-          // A directed subframe is the only receiver. Broadcast errors must not win the race.
+          // Only subframe requests carry this flag. The top frame has its own explicit route.
+          if (request.directed === true && currentFrameIsTop) return false;
           const shouldReply = currentFrameIsTop || request.directed === true;
           if (!activeParser) {
             detectParser();
