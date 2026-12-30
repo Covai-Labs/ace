@@ -168,7 +168,7 @@ test('batch injects into eligible background pages before reading, skipping deni
   );
 });
 
-test('transfer injection waits for completion and targets the matching tab and origin', async (t) => {
+test('transfer injection accepts committed URLs before load and verifies tab and origin', async (t) => {
   const previous = globalThis.defineBackground;
   globalThis.defineBackground = (fn) => fn;
   t.after(() => {
@@ -201,9 +201,15 @@ test('transfer injection waits for completion and targets the matching tab and o
   });
   const bg = await import('../entrypoints/background.js');
   bg.default();
-  for (const id of [1, 2, 3, 4]) updated(id, { status: 'complete' });
+  for (const id of [1, 2, 4]) updated(id, { status: 'complete' });
+  updated(3, { url: record.url, status: 'loading' });
   await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(calls, [1, [1, { action: 'TRY_TRANSFER_INJECT', key: 'xfer_1' }]]);
+  assert.deepEqual(calls, [
+    1,
+    3,
+    [1, { action: 'TRY_TRANSFER_INJECT', key: 'xfer_1' }],
+    [3, { action: 'TRY_TRANSFER_INJECT', key: 'xfer_3' }],
+  ]);
 });
 
 test('Safari reuses a live listener and recovers tabs missing one after an update', async (t) => {

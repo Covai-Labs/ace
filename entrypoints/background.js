@@ -868,12 +868,7 @@ export default defineBackground(() => {
       if (!data || Date.now() - (data.timestamp || 0) > 300000) return;
       if (!isSafariExtension()) {
         const tab = await chrome.tabs.get(tabId);
-        if (
-          tab.status !== 'complete' ||
-          !tab.url ||
-          new URL(tab.url).origin !== new URL(data.url).origin
-        )
-          return;
+        if (!tab.url || new URL(tab.url).origin !== new URL(data.url).origin) return;
         await injectContent(tabId);
       }
       await chrome.tabs.sendMessage(tabId, { action: 'TRY_TRANSFER_INJECT', key });
@@ -884,7 +879,11 @@ export default defineBackground(() => {
 
   if (typeof chrome !== 'undefined' && chrome.tabs?.onUpdated) {
     chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-      if (changeInfo?.status === 'complete') void deliverTransfer(tabId);
+      // On navigation, executeScript defaults to document_idle. A stalled
+      // subresource can delay 'complete' well past the record lifetime.
+      if (changeInfo?.status === 'complete' || (changeInfo?.url && !isSafariExtension())) {
+        void deliverTransfer(tabId);
+      }
     });
   }
 });

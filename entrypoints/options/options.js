@@ -549,7 +549,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         } else if (grant) {
           showToast(t('permissionDeniedToast') || 'Permission request was cancelled or denied.');
         } else {
-          showToast('Permission unchanged.');
+          showToast(t('permissionRevokeFailed') || 'Could not revoke permission.');
         }
       } finally {
         toggle.disabled = false;
