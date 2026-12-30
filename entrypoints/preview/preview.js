@@ -1329,6 +1329,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         includeToc: initialIncludeToc,
       });
       jsonContent = jsonFormatter.format(initialConv, exportOptions);
+      openwebuiContent = openwebuiFormatter.format(initialConv, exportOptions);
       docContent = docFormatter.format(initialConv, {
         ...exportOptions,
         includeToc: initialIncludeToc,
@@ -1339,6 +1340,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       markdownContent = fallbackContent;
       textContent = fallbackContent;
       jsonContent = fallbackContent;
+      openwebuiContent = fallbackContent;
       docContent = sanitizeHtml(fallbackContent);
     }
 
@@ -1347,6 +1349,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     let initialTab = 'html-render';
     if (initialFormat === 'json') {
       initialTab = 'json';
+    } else if (initialFormat === 'openwebui') {
+      initialTab = 'openwebui';
     } else if (initialFormat === 'markdown') {
       initialTab = 'markdown';
     } else if (initialFormat === 'text' || initialFormat === 'txt') {

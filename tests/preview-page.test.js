@@ -160,3 +160,19 @@ test('preview renders Word (.doc) format using docContent in the rendered iframe
   assert.match(previewJs, /docContent = sanitizeHtml\(fallbackContent\);/);
   assert.match(previewJs, /new DOMParser\(\)/);
 });
+
+test('preview initializes Open-WebUI JSON content on load, in fallback, and maps initialFormat', () => {
+  assert.match(
+    previewJs,
+    /openwebuiContent = openwebuiFormatter\.format\(initialConv, exportOptions\);/,
+  );
+  assert.match(previewJs, /openwebuiContent = fallbackContent;/);
+  assert.match(
+    previewJs,
+    /openwebuiContent = openwebuiFormatter\.format\(activeConv, exportOptions\);/,
+  );
+  assert.match(
+    previewJs,
+    /else if \(initialFormat === 'openwebui'\) \{\s*initialTab = 'openwebui';/,
+  );
+});
