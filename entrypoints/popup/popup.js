@@ -13,6 +13,8 @@ import {
   shouldShowUnsupportedWarning,
   buildPlatformSupportIssueUrl,
 } from '../../content/utils/feedback.js';
+import { buildBatchAiPrompt, extractAllTabsData } from '../../content/utils/batch-exporter.js';
+import { isSafariExtension } from '../../content/utils/browser-env.js';
 import { hasPermission, requestPermission } from '../../content/utils/permissions.js';
 import {
   initTooltips,
@@ -1168,6 +1170,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   const batchModeSelect = document.getElementById('batch-mode-select');
   const batchProgress = document.getElementById('batch-progress');
 
+  if (isSafariExtension()) {
+    // ZIP and merged exports are saved with chrome.downloads, which Safari does not support
+    batchModeSelect?.querySelectorAll('[value="zip"], [value="combined"]').forEach((option) => {
+      option.remove();
+    });
+  }
+
   let hasDownloadsPermission = false;
   hasPermission('downloads').then((granted) => {
     hasDownloadsPermission = granted;
@@ -1183,6 +1192,44 @@ document.addEventListener('DOMContentLoaded', async () => {
     return false;
   }
 
+  function showBatchProgress(processed, total) {
+    if (!batchProgress) return;
+    batchProgress.classList.remove('hidden');
+    batchProgress.textContent = `Extracting ${processed} of ${total} tabs...`;
+  }
+
+  function showBatchError(error) {
+    if (batchProgress) batchProgress.textContent = `⚠️ Error: ${error || 'Failed'}`;
+    if (batchExportBtn) batchExportBtn.disabled = false;
+  }
+
+  // In Safari a batch run by the background script can hang, and Safari unloads that script
+  // after about 30 idle seconds. So the open popup reads the tabs there, and the background
+  // script only opens the target chat.
+  async function runBatchSynthesisInPopup(windowId, targetAi, options) {
+    try {
+      const { validTabs, results } = await extractAllTabsData(options, windowId, showBatchProgress);
+      const { transferAutoSend } = await chrome.storage.sync.get(['transferAutoSend']);
+      const response = await chrome.runtime.sendMessage({
+        action: 'TRANSFER_CHAT',
+        targetPlatform: targetAi,
+        title: `Synthesized Chats (${results.length})`,
+        payload: buildBatchAiPrompt(results),
+        autoSend: transferAutoSend !== false,
+      });
+      if (!response?.success) throw new Error(response?.error);
+      if (response.truncated) throw new Error('Synthesis prompt truncated');
+      handleBatchComplete({
+        total: validTabs.length,
+        extracted: results.length,
+        failed: validTabs.length - results.length,
+      });
+    } catch (err) {
+      logger.error('Batch synthesis failed:', err);
+      showBatchError(err.message);
+    }
+  }
+
   async function triggerBatchExport(mode) {
     const currentWin = await chrome.windows.getCurrent();
     const noteAppTargets = ['obsidian', 'logseq', 'bear', 'noteplan', 'drafts'];
@@ -1190,14 +1237,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (noteAppTargets.includes(targetAi)) {
       targetAi = 'chatgpt';
     }
+    const options = {
+      includeImages: includeImagesCheckbox ? includeImagesCheckbox.checked : true,
+    };
+    if (isSafariExtension()) {
+      await runBatchSynthesisInPopup(currentWin.id, targetAi, options);
+      return;
+    }
     await chrome.runtime.sendMessage({
       action: 'BATCH_EXPORT_TABS',
       mode,
       windowId: currentWin.id,
       targetAi,
-      options: {
-        includeImages: includeImagesCheckbox ? includeImagesCheckbox.checked : true,
-      },
+      options,
     });
   }
 
@@ -1254,15 +1306,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     chrome.runtime.onMessage.addListener((msg) => {
       if (msg.action === 'BATCH_PROGRESS' && batchProgress) {
-        batchProgress.classList.remove('hidden');
-        batchProgress.textContent = `Extracting ${msg.processed} of ${msg.total} tabs...`;
+        showBatchProgress(msg.processed, msg.total);
       } else if (msg.action === 'BATCH_COMPLETE') {
         handleBatchComplete(msg.result);
       } else if (msg.action === 'BATCH_ERROR') {
-        if (batchProgress) {
-          batchProgress.textContent = `⚠️ Error: ${msg.error || 'Failed'}`;
-        }
-        if (batchExportBtn) batchExportBtn.disabled = false;
+        showBatchError(msg.error);
       }
     });
   }

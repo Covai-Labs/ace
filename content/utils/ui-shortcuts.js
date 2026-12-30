@@ -2,6 +2,8 @@
  * Shared theme-aware tooltips, local shortcut dispatcher, and shortcut cheat-sheet.
  */
 
+import { isSafariExtension } from './browser-env.js';
+
 function isEditableTarget(target) {
   if (!target) return false;
   const tag = target.tagName;
@@ -32,7 +34,7 @@ export function openBrowserShortcutsPage() {
   const isFirefox =
     typeof chrome !== 'undefined' &&
     Boolean(chrome.runtime?.getURL?.('')?.startsWith('moz-extension://'));
-  if (isFirefox) {
+  if (isFirefox || isSafariExtension()) {
     return false;
   }
   try {
@@ -235,7 +237,9 @@ export function createShortcutSheet({ title = 'Keyboard Shortcuts', localShortcu
   configBtn.addEventListener('click', () => {
     const opened = openBrowserShortcutsPage();
     if (!opened) {
-      configHint.textContent = 'Open about:addons → ⚙ → Manage Extension Shortcuts';
+      configHint.textContent = isSafariExtension()
+        ? 'Open Safari Settings → Extensions (Safari 26+)'
+        : 'Open about:addons → ⚙ → Manage Extension Shortcuts';
     }
   });
   footer.append(configHint, configBtn);
@@ -250,7 +254,9 @@ export function createShortcutSheet({ title = 'Keyboard Shortcuts', localShortcu
     if (!cmds.length) {
       const empty = document.createElement('div');
       empty.className = 'ace-shortcut-row';
-      empty.textContent = 'Manage in chrome://extensions/shortcuts';
+      empty.textContent = isSafariExtension()
+        ? 'Manage in Safari Settings → Extensions'
+        : 'Manage in chrome://extensions/shortcuts';
       globalList.appendChild(empty);
       return;
     }
