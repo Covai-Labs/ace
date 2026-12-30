@@ -1,9 +1,12 @@
 /**
  * Utility for building URI schemes for PKM & Note-taking apps
- * Supports Obsidian, Logseq, Bear, NotePlan, and Drafts
+ * Supports Obsidian, Logseq, Bear, NotePlan, Drafts, and Apple Notes
  */
 
-export const NOTE_APP_TARGETS = ['obsidian', 'logseq', 'bear', 'noteplan', 'drafts'];
+export const NOTE_APP_TARGETS = ['obsidian', 'logseq', 'bear', 'noteplan', 'drafts', 'apple-notes'];
+
+// Apple Notes has no URL scheme for creating notes, so the user adds a shortcut with this name.
+export const APPLE_NOTES_SHORTCUT = 'Save to Apple Notes';
 
 export function cleanUriTitle(title) {
   if (!title) return 'AI Conversation';
@@ -88,7 +91,23 @@ export function buildDraftsUri({ title, content }) {
   return `drafts://x-callback-url/create?${serializeUriParams([['text', fullText]])}`;
 }
 
-// Note apps receive the title separately, so drop the heading the Markdown export starts with.
+// Apple Notes shows HTML tags as text, so turn <think> blocks into quotes.
+function thinkingAsQuote(content) {
+  return content?.replace(/^<think>\n([\s\S]*?)\n<\/think>$/gm, (_, thinking) =>
+    `**Thinking Process:**\n\n${thinking}`.replace(/^/gm, '> '),
+  );
+}
+
+// Apple Notes takes no separate title: the first line, the export's title heading, names the note.
+export function buildAppleNotesUri({ content }) {
+  return `shortcuts://run-shortcut?${serializeUriParams([
+    ['name', APPLE_NOTES_SHORTCUT],
+    ['input', 'text'],
+    ['text', thinkingAsQuote(content)],
+  ])}`;
+}
+
+// Other note apps receive the title separately, so drop the heading the Markdown export starts with.
 function withoutTitleHeading(content) {
   return content ? content.replace(/^# .*\n+/, '') : content;
 }
@@ -106,6 +125,8 @@ export function buildAppUri(target, { title, content: markdown, vault }) {
       return buildNotePlanUri({ title, content });
     case 'drafts':
       return buildDraftsUri({ title, content });
+    case 'apple-notes':
+      return buildAppleNotesUri({ content: markdown });
     default:
       return null;
   }

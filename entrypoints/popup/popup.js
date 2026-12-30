@@ -1223,6 +1223,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   batchModeSelect?.addEventListener('change', updateBatchHint);
   continueTargetSelect?.addEventListener('change', updateBatchHint);
+  continueTargetSelect?.addEventListener('change', () => {
+    document
+      .getElementById('apple-notes-hint')
+      ?.classList.toggle('hidden', continueTargetSelect.value !== 'apple-notes');
+  });
   updateBatchHint();
 
   function showBatchProgress(processed, total) {
