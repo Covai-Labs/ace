@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isSafariExtension } from '../content/utils/browser-env.js';
+import { withTabKeptAwake } from '../content/utils/batch-exporter.js';
 import { openBrowserShortcutsPage } from '../content/utils/ui-shortcuts.js';
 import { POPUP_TIPS, pickNextPopupTip } from '../content/utils/tips.js';
 import wxtConfig from '../wxt.config.ts';
@@ -49,6 +50,28 @@ test('Safari skips tips about the side panel and batch files', async () => {
   assert.ok(!seen.has('side-panel'));
   assert.ok(!seen.has('batch'));
   assert.equal(seen.size, POPUP_TIPS.length - 2);
+});
+
+test('withTabKeptAwake pings the tab only in Safari and only until the work is done', async () => {
+  const work = () => new Promise((resolve) => setTimeout(() => resolve('done'), 600));
+  const countPings = async (baseUrl) => {
+    const pings = [];
+    mockChrome(baseUrl);
+    globalThis.chrome.tabs.sendMessage = async (tabId, message) => {
+      pings.push([tabId, message.action]);
+    };
+    assert.equal(await withTabKeptAwake(7, work), 'done');
+    const during = pings.length;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(pings.length, during);
+    delete globalThis.chrome;
+    return pings;
+  };
+
+  const safariPings = await countPings('safari-web-extension://id/');
+  assert.ok(safariPings.length >= 1);
+  assert.deepEqual(safariPings[0], [7, 'PING']);
+  assert.deepEqual(await countPings('chrome-extension://id/'), []);
 });
 
 test('Safari manifest omits APIs that Safari does not support', () => {

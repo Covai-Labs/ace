@@ -203,9 +203,9 @@ There is no App Store version. You can build the extension and load it temporari
 2. In Safari, open **Settings → Advanced** and enable **Show features for web developers**.
 3. In **Settings → Developer**, click **Add Temporary Extension...** and select `.output/safari-mv3`.
 4. Enable the extension in **Settings → Extensions**.
-5. Open a chat, click the extension icon and allow access to the website, then reload the page.
+5. Open a chat, click the extension icon and allow access to the website, then reload the page. Transfer and batch exports also need access to the chat they open.
 
-Safari removes temporary extensions when it quits or after 24 hours. The side panel and the ZIP and merged Markdown batch exports are not available, because Safari has no APIs for them.
+Safari removes temporary extensions when it quits or after 24 hours. Keep the popup open while a batch export is running. The side panel and the ZIP and merged Markdown batch exports are not available, because Safari has no APIs for them.
 
 </details>
 

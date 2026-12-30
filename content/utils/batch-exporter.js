@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import { isAiChatUrl } from 'decant-core';
+import { isSafariExtension } from './browser-env.js';
 import { createLogger } from './logger.js';
 
 const logger = createLogger('BatchExporter');
@@ -187,6 +188,27 @@ export function buildBatchAiPrompt(results, customInstruction = '') {
     .join('\n\n---\n\n');
 
   return `${instruction}\n\n---\n\n${formattedChats}`;
+}
+
+const KEEP_AWAKE_INTERVAL_MS = 250;
+
+/**
+ * Safari can suspend hidden tabs. Every message wakes a suspended tab, so in Safari keep
+ * pinging the tab until the work is done.
+ * @param {number} tabId
+ * @param {() => Promise<any>} work
+ * @returns {Promise<any>}
+ */
+export async function withTabKeptAwake(tabId, work) {
+  if (!isSafariExtension()) return work();
+  const timer = setInterval(() => {
+    chrome.tabs.sendMessage(tabId, { action: 'PING' }, { frameId: 0 }).catch(() => {});
+  }, KEEP_AWAKE_INTERVAL_MS);
+  try {
+    return await work();
+  } finally {
+    clearInterval(timer);
+  }
 }
 
 async function sendMessageToTab(tabId, message, maxRetries = 2, retryDelay = 100) {
@@ -380,7 +402,9 @@ export async function extractAllTabsData(options = {}, windowId = null, onProgre
 
   for (let i = 0; i < validTabs.length; i += concurrencyLimit) {
     const chunk = validTabs.slice(i, i + concurrencyLimit);
-    await Promise.all(chunk.map((t, offset) => processTab(t, i + offset)));
+    await Promise.all(
+      chunk.map((t, offset) => withTabKeptAwake(t.id, () => processTab(t, i + offset))),
+    );
   }
 
   const extractedResults = results.filter(Boolean);
