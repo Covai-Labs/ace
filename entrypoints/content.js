@@ -430,9 +430,11 @@ export default defineContentScript({
       // Bound bookkeeping even if the parser never settles. Outlast the 70s caller.
       const expiry = setTimeout(() => activeFrameScans.delete(queryId), 75_000);
       try {
-        await chrome.runtime.sendMessage({ action: 'FRAME_SCAN_START', queryId }).catch((err) => {
-          logger.warn('Frame registration failed:', err);
-        });
+        await globalThis.chrome.runtime
+          .sendMessage({ action: 'FRAME_SCAN_START', queryId })
+          .catch((err) => {
+            logger.warn('Frame registration failed:', err);
+          });
         await sendFrameReport(request);
       } finally {
         clearTimeout(expiry);
@@ -449,7 +451,7 @@ export default defineContentScript({
         logger.error('Discover frames parse error:', err);
       }
       if (!report && !isTopFrame && !trackPending) return;
-      await chrome.runtime.sendMessage({
+      await globalThis.chrome.runtime.sendMessage({
         action: 'FRAME_REPORT',
         queryId,
         data: report || {
