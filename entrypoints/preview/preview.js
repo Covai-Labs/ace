@@ -202,33 +202,72 @@ async function printInSourceTab(html, title, expectedOrigin) {
     'position:fixed;left:-9999px;top:0;width:800px;height:600px;border:0;opacity:0;pointer-events:none;';
 
   let previousTitle = null;
+  let temporaryTitle;
   let cleaned = false;
   let loadTimer;
+  let recoveryTimer;
   let printWindow;
+  let printStarted = false;
   let printReturned = false;
-  const cleanup = () => {
+
+  function markPrintStart() {
+    printStarted = true;
+  }
+
+  function printMediaActive() {
+    return printWindow.matchMedia('print').matches || window.matchMedia('print').matches;
+  }
+
+  function cleanup() {
     if (cleaned) return;
     cleaned = true;
     clearTimeout(loadTimer);
+    clearTimeout(recoveryTimer);
+    printWindow?.removeEventListener('beforeprint', markPrintStart);
     printWindow?.removeEventListener('afterprint', cleanup);
     window.removeEventListener('afterprint', cleanup);
-    if (previousTitle !== null && document.title === title) document.title = previousTitle;
+    window.removeEventListener('pagehide', cleanup);
+    window.removeEventListener('focus', scheduleRecovery);
+    document.removeEventListener('visibilitychange', scheduleRecovery);
+    document.removeEventListener('pointerdown', onInteraction, true);
+    document.removeEventListener('keydown', onInteraction, true);
     frame.removeEventListener('ace-reset-source-print', resetPrint);
+    // Only restore our temporary value. Preserve a new title from the site.
+    if (previousTitle !== null && document.title === temporaryTitle) document.title = previousTitle;
     frame.remove();
-  };
-
-  function resetPrint() {
-    // Do not remove a frame while native print is still active.
-    if (
-      !printReturned ||
-      printWindow?.matchMedia('print').matches ||
-      window.matchMedia('print').matches
-    )
-      return;
-    cleanup();
   }
 
-  frame.addEventListener('ace-reset-source-print', resetPrint);
+  function resetPrint() {
+    if (printReturned && !printMediaActive()) cleanup();
+  }
+
+  function recoverIfActivePage() {
+    if (document.visibilityState === 'visible' && document.hasFocus()) resetPrint();
+  }
+
+  // A native dialog can outlive print(). Wait for the source page to regain focus
+  // or receive real input instead of destroying its frame on a fixed deadline.
+  function scheduleRecovery(event) {
+    if (!event.isTrusted || !printStarted) return;
+    clearTimeout(recoveryTimer);
+    recoveryTimer = setTimeout(recoverIfActivePage, 750);
+  }
+
+  function onInteraction(event) {
+    if (event.isTrusted && printStarted) recoverIfActivePage();
+  }
+
+  function observePrint() {
+    printWindow.addEventListener('beforeprint', markPrintStart, { once: true });
+    printWindow.addEventListener('afterprint', cleanup, { once: true });
+    window.addEventListener('afterprint', cleanup, { once: true });
+    window.addEventListener('pagehide', cleanup, { once: true });
+    window.addEventListener('focus', scheduleRecovery);
+    document.addEventListener('visibilitychange', scheduleRecovery);
+    document.addEventListener('pointerdown', onInteraction, true);
+    document.addEventListener('keydown', onInteraction, true);
+    frame.addEventListener('ace-reset-source-print', resetPrint);
+  }
 
   async function loadFrame() {
     const loaded = new Promise((resolve) => {
@@ -283,8 +322,9 @@ async function printInSourceTab(html, title, expectedOrigin) {
   async function triggerNativePrint() {
     previousTitle = document.title;
     document.title = title;
-    printWindow.addEventListener('afterprint', cleanup, { once: true });
-    window.addEventListener('afterprint', cleanup, { once: true });
+    // Reading it back accounts for whitespace normalization in the title setter.
+    temporaryTitle = document.title;
+    observePrint();
     await new Promise((resolve) => setTimeout(resolve, 50));
     if (cleaned || !frame.isConnected || !matchesOrigin()) {
       cleanup();
@@ -293,8 +333,17 @@ async function printInSourceTab(html, title, expectedOrigin) {
     printWindow.focus();
     printWindow.print();
     printReturned = true;
-    // afterprint owns automatic cleanup. A user may reset a stale frame after the dialog closes.
-    return 'printed';
+    // A sandbox may silently refuse print() without either print event.
+    if (!cleaned && !printStarted && !printMediaActive()) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    if (cleaned || printStarted) return 'printed';
+    if (printMediaActive()) {
+      markPrintStart();
+      return 'printed';
+    }
+    cleanup();
+    return 'fallback';
   }
 
   try {
@@ -1296,6 +1345,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     printInProgress = true;
     try {
       await runPrint();
+    } catch (err) {
+      console.error('[Preview] Print request failed:', err);
     } finally {
       printInProgress = false;
     }
@@ -1513,7 +1564,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   if (printBtn) {
-    printBtn.addEventListener('click', () => printIframe());
+    printBtn.addEventListener('click', () => {
+      void printIframe();
+    });
   }
 
   previewRendered.addEventListener('load', () => {
@@ -1777,7 +1830,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       previewRendered.addEventListener(
         'load',
         () => {
-          setTimeout(printIframe, 400);
+          setTimeout(() => {
+            void printIframe();
+          }, 400);
         },
         { once: true },
       );
@@ -1837,7 +1892,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   downloadBtn.addEventListener('click', async () => {
     if (activeExtension === 'pdf') {
-      printIframe();
+      await printIframe();
       return;
     }
 
