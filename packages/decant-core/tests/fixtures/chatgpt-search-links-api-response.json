@@ -42,6 +42,19 @@
                 },
                 "result_type": "web",
                 "attribution": "music.example.com"
+              },
+              {
+                "type": "search_result",
+                "url": "https://wiki.example.com/Song_(music)",
+                "title": "Song (music)",
+                "snippet": "Example snippet",
+                "ref_id": {
+                  "turn_index": 100001,
+                  "ref_type": "search",
+                  "ref_index": 3
+                },
+                "result_type": "web",
+                "attribution": "music.example.com"
               }
             ]
           }
@@ -55,7 +68,7 @@
       "content": {
         "content_type": "text",
         "parts": [
-          "1. <Link url={turn100001search0.url.uri}>First Song – Example Band</Link>\n2. <Link url={turn100001search12.url.uri}>Second Song – Example Duo</Link>\n3. <Link url={turn100001search7.url.uri}>Unknown Song</Link>\n4. [Third Song [Live]]({turn100001search12.url.uri})\n5. [Missing Song]({turn100001search7.url.uri})\n\nInline `<Link url={turn100001search0.url.uri}>code</Link>` stays.\n\n```jsx\n<Link url={turn100001search0.url.uri}>code</Link>\n```"
+          "1. <Link url={turn100001search0.url.uri}>First Song – Example Band</Link>\n2. <Link url={turn100001search12.url.uri}>Second Song – Example Duo</Link>\n3. <Link url={turn100001search7.url.uri}>Unknown Song</Link>\n4. [Third Song [Live]]({turn100001search12.url.uri})\n5. [Missing Song]({turn100001search7.url.uri})\n6. [`Song` (music)]({turn100001search3.url.uri})\n\nInline `<Link url={turn100001search0.url.uri}>code</Link>` stays.\n\n```jsx\n<Link url={turn100001search0.url.uri}>code</Link>\n```\n\n````md\n```jsx\n<Link url={turn100001search0.url.uri}>code</Link>\n```\n[code]({turn100001search0.url.uri})\n````\n\nAfter ``code``: [First Song]({turn100001search0.url.uri}), then ``code``.\n\n```\n[unclosed]({turn100001search0.url.uri})"
         ]
       },
       "metadata": {

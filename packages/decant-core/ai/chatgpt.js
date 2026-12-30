@@ -984,6 +984,37 @@ export function linearize(mapping, includeImages, currentNodeId) {
   return messages;
 }
 
+const CODE_PATTERNS = [
+  // Fenced block, up to a fence of at least the same length or the end of text
+  /^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t>]*\1[`~]*[ \t]*$|(?![\s\S]))/gm,
+  // Inline code
+  /(?<!`)(`+)(?!`)[^\n]*?(?<!`)\1(?!`)/g,
+];
+
+const SEARCH_LINK_PATTERNS = [
+  // <Link url={turn0search0.url.uri}>label</Link>
+  /<Link\s+url=\{(?<refId>turn\d+[a-z_]+\d+)\.url\.uri\}>(?<label>[\s\S]*?)<\/Link>/g,
+  // [label]({turn0search0.url.uri})
+  /\[(?<label>(?:[^[\]\n]|\[[^[\]\n]*\])*)\]\(\{(?<refId>turn\d+[a-z_]+\d+)\.url\.uri\}\)/g,
+];
+
+function resolveSearchLinks(text, citeMap) {
+  for (const pattern of SEARCH_LINK_PATTERNS) {
+    const code = CODE_PATTERNS.flatMap((re) => [...text.matchAll(re)]);
+    text = text.replace(pattern, (match, ...args) => {
+      const { refId, label } = args.at(-1);
+      const offset = args.at(-3);
+      if (code.some((c) => offset >= c.index && offset < c.index + c[0].length))
+        return match;
+      const url = citeMap?.[refId]?.[0]?.url
+        .replaceAll("(", "%28")
+        .replaceAll(")", "%29");
+      return url ? `[${label.trim()}](${url})` : label.trim();
+    });
+  }
+  return text;
+}
+
 function cleanMarkdownFromApi(text, citeMap, imageGroupMap) {
   if (!text) return "";
 
@@ -1065,18 +1096,8 @@ function cleanMarkdownFromApi(text, citeMap, imageGroupMap) {
     },
   );
 
-  // 5. Resolve search result links, except in code:
-  // <Link url={turn0search0.url.uri}>label</Link> and [label]({turn0search0.url.uri})
-  text = text.replace(
-    /```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`|<Link\s+url=\{(turn\d+[a-z_]+\d+)\.url\.uri\}>([\s\S]*?)<\/Link>|\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\(\{(turn\d+[a-z_]+\d+)\.url\.uri\}\)/g,
-    (match, tagId, tagLabel, mdLabel, mdId) => {
-      const refId = tagId || mdId;
-      if (!refId) return match;
-      const label = (tagLabel ?? mdLabel).trim();
-      const url = citeMap?.[refId]?.[0]?.url;
-      return url ? `[${label}](${url})` : label;
-    },
-  );
+  // 5. Resolve links to web search results
+  text = resolveSearchLinks(text, citeMap);
 
   text = normalizeLatexMath(text);
 
