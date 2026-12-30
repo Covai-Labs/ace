@@ -889,3 +889,62 @@ test('markdownToHtml preserves escaped pipes in table cells and code spans', asy
   assert.equal((html.match(/<th\b/g) || []).length, 2, html);
   assert.equal((html.match(/<td\b/g) || []).length, 4, html);
 });
+
+test('HTML formatter keeps escaped literal bracketed prose inline instead of display math (#310)', async () => {
+  const { HtmlFormatter, markdownToHtml } = await importFormatter();
+  const prose =
+    'It displays \\[source unavailable\\] (for example \\[Bug\\] or \\[read-only\\]) inline.';
+  const html = markdownToHtml(prose);
+
+  assert.ok(!html.includes('math-block'), html);
+  assert.ok(html.includes('[source unavailable]'), html);
+  assert.ok(html.includes('[Bug]'), html);
+  assert.ok(html.includes('[read-only]'), html);
+  assert.equal((html.match(/<p>/g) || []).length, 1, html);
+
+  const formatter = new HtmlFormatter();
+  const output = formatter.format({
+    title: 'Bracketed Prose Test',
+    messages: [
+      {
+        role: 'Assistant',
+        content: `${prose}\n\nAnd real math: \\[ a - b \\] plus \\[ e^{i\\pi} + 1 = 0 \\].`,
+      },
+    ],
+  });
+  assert.ok(
+    output.includes('It displays [source unavailable] (for example [Bug] or [read-only]) inline.'),
+  );
+  assert.ok(output.includes('<span class="math-block">$$ a - b $$</span>'));
+  assert.ok(output.includes('<span class="math-block">$$ e^{i\\pi} + 1 = 0 $$</span>'));
+
+  const multilineSimple = formatter.format({
+    title: 'Multiline Simple Math Test',
+    messages: [{ role: 'Assistant', content: '\\[\nx\n\\]' }],
+  });
+  assert.ok(multilineSimple.includes('<span class="math-block">$$x$$</span>'), multilineSimple);
+});
+
+test('HTML formatter wraps long unspaced URLs in screen and print stylesheets (#310)', async () => {
+  const { HtmlFormatter } = await importFormatter();
+  const formatter = new HtmlFormatter();
+  const output = formatter.format({
+    title: 'Long URL Wrapping Test',
+    messages: [
+      {
+        role: 'Assistant',
+        content: `https://copilot.cloud.microsoft/chat/share/${'eyJ'.repeat(30)}`,
+      },
+    ],
+  });
+
+  assert.match(output, /\.message-content\s*\{[^}]*overflow-wrap:\s*anywhere;/s);
+  assert.match(
+    output,
+    /\.message-content a,\s*\.article-card a\s*\{[^}]*overflow-wrap:\s*anywhere;/s,
+  );
+  assert.match(
+    output,
+    /@media print\s*\{[\s\S]*\.message-content,\s*\.message-content a,\s*\.article-card,\s*\.article-card a\s*\{[^}]*overflow-wrap:\s*anywhere\s*!important;/,
+  );
+});
