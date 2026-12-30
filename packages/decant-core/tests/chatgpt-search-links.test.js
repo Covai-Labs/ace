@@ -8,7 +8,7 @@ import {
   linearizeMessagesArray,
 } from "../ai/chatgpt.js";
 
-const { title, message } = JSON.parse(
+const { title, messages } = JSON.parse(
   fs.readFileSync(
     new URL(
       "./fixtures/chatgpt-search-links-api-response.json",
@@ -22,6 +22,8 @@ const expected = [
   "1. [First Song – Example Band](https://music.example.com/album/first-song/1?i=2)",
   "2. [Second Song – Example Duo](https://music.example.com/song/12)",
   "3. Unknown Song",
+  "4. [Third Song [Live]](https://music.example.com/song/12)",
+  "5. Missing Song",
   "",
   "Inline `<Link url={turn100001search0.url.uri}>code</Link>` stays.",
   "",
@@ -34,17 +36,18 @@ const render = (apiMessages) =>
   new ChatGPTParser().formatApiResult({ title }, apiMessages, title, {})
     .messages[0].content;
 
-test("ChatGPT <Link> tags become Markdown links (mapping shape)", () => {
+test("ChatGPT search result links are resolved (mapping shape)", () => {
   const mapping = {
     root: { id: "root", parent: null, children: ["a"] },
-    a: { id: "a", parent: "root", children: [], message },
+    a: { id: "a", parent: "root", children: ["b"], message: messages[0] },
+    b: { id: "b", parent: "a", children: [], message: messages[1] },
   };
-  assert.equal(render(linearize(mapping, false, "a")).trim(), expected);
+  assert.equal(render(linearize(mapping, false, "b")).trim(), expected);
 });
 
-test("ChatGPT <Link> tags become Markdown links (messages shape)", () => {
+test("ChatGPT search result links are resolved (messages shape)", () => {
   assert.equal(
-    render(linearizeMessagesArray([message], false)).trim(),
+    render(linearizeMessagesArray(messages, false)).trim(),
     expected,
   );
 });

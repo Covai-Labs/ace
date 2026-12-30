@@ -451,16 +451,23 @@ function cleanApiPartText(partText) {
   ).trim();
 }
 
-// Web search results, keyed by the id that <Link url={turn…search….url.uri}>
-// tags in the answer text use. These tags have no content_references entry.
-function addSearchResults(citeMap, metadata) {
-  for (const group of metadata?.search_result_groups ?? []) {
-    for (const entry of group?.entries ?? []) {
-      const ref = entry?.ref_id;
-      if (!ref || !entry.url) continue;
-      citeMap[`turn${ref.turn_index}${ref.ref_type}${ref.ref_index}`] = [entry];
+// Web search results of the whole conversation, keyed by the id that links such
+// as <Link url={turn0search0.url.uri}> use. These links have no
+// content_references entry, and their results can sit in a skipped message.
+function collectSearchResults(apiMessages) {
+  const results = {};
+  for (const msg of apiMessages) {
+    for (const group of msg?.metadata?.search_result_groups ?? []) {
+      for (const entry of group?.entries ?? []) {
+        const ref = entry?.ref_id;
+        if (!ref || !entry.url) continue;
+        results[`turn${ref.turn_index}${ref.ref_type}${ref.ref_index}`] = [
+          entry,
+        ];
+      }
     }
   }
+  return results;
 }
 
 // Linearize the newer backend-api conversation shape, which returns a
@@ -470,6 +477,7 @@ function addSearchResults(citeMap, metadata) {
 export function linearizeMessagesArray(apiMessages, includeImages) {
   const messages = [];
   if (!Array.isArray(apiMessages)) return messages;
+  const searchResults = collectSearchResults(apiMessages);
 
   const pushOrMerge = (entry, isThoughtMsg) => {
     if (
@@ -658,9 +666,8 @@ export function linearizeMessagesArray(apiMessages, includeImages) {
       ? new Date(msg.create_time * 1000).toLocaleString()
       : null;
     // Citation / image-group references, mirroring the mapping path.
-    const citeMap = {};
+    const citeMap = { ...searchResults };
     const imageGroupMap = {};
-    addSearchResults(citeMap, msg?.metadata);
     for (const ref of msg?.metadata?.content_references ?? []) {
       if (ref.matched_text) {
         if (ref.items?.length) citeMap[ref.matched_text] = ref.items;
@@ -736,6 +743,9 @@ export function linearize(mapping, includeImages, currentNodeId) {
   }
 
   const messages = [];
+  const searchResults = collectSearchResults(
+    Object.values(mapping).map((node) => node?.message),
+  );
 
   for (const node of path) {
     const msg = node.message;
@@ -927,9 +937,8 @@ export function linearize(mapping, includeImages, currentNodeId) {
         : null;
 
       if (segments.length) {
-        const citeMap = {};
+        const citeMap = { ...searchResults };
         const imageGroupMap = {};
-        addSearchResults(citeMap, msg?.metadata);
         for (const ref of msg?.metadata?.content_references ?? []) {
           if (ref.matched_text) {
             if (ref.items?.length) citeMap[ref.matched_text] = ref.items;
@@ -1056,13 +1065,16 @@ function cleanMarkdownFromApi(text, citeMap, imageGroupMap) {
     },
   );
 
-  // 5. Replace <Link url={turn0search0.url.uri}>label</Link> tags, except in code
+  // 5. Resolve search result links, except in code:
+  // <Link url={turn0search0.url.uri}>label</Link> and [label]({turn0search0.url.uri})
   text = text.replace(
-    /```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`|<Link\s+url=\{(turn\d+[a-z_]+\d+)\.url\.uri\}>([\s\S]*?)<\/Link>/g,
-    (match, refId, label) => {
+    /```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`|<Link\s+url=\{(turn\d+[a-z_]+\d+)\.url\.uri\}>([\s\S]*?)<\/Link>|\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\(\{(turn\d+[a-z_]+\d+)\.url\.uri\}\)/g,
+    (match, tagId, tagLabel, mdLabel, mdId) => {
+      const refId = tagId || mdId;
       if (!refId) return match;
+      const label = (tagLabel ?? mdLabel).trim();
       const url = citeMap?.[refId]?.[0]?.url;
-      return url ? `[${label.trim()}](${url})` : label.trim();
+      return url ? `[${label}](${url})` : label;
     },
   );
 
