@@ -111,6 +111,9 @@ test('buildAppUri turns thinking blocks into quotes for Apple Notes', () => {
     new URL(uri).searchParams.get('text'),
     '# T\n\n> **Thinking Process:**\n> \n> Step 1\n> \n> Step 2\n\nAnswer',
   );
+  const code = '# T\n\n```xml\n<think>\nStep 1\n</think>\n```';
+  const codeUri = buildAppUri('apple-notes', { title: 'T', content: code });
+  assert.equal(new URL(codeUri).searchParams.get('text'), code);
 });
 
 test('popup, preview, and options UI include PKM app options', () => {

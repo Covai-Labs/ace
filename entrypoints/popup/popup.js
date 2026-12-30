@@ -1223,12 +1223,15 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   batchModeSelect?.addEventListener('change', updateBatchHint);
   continueTargetSelect?.addEventListener('change', updateBatchHint);
-  continueTargetSelect?.addEventListener('change', () => {
+  updateBatchHint();
+
+  function updateAppleNotesHint() {
     document
       .getElementById('apple-notes-hint')
-      ?.classList.toggle('hidden', continueTargetSelect.value !== 'apple-notes');
-  });
-  updateBatchHint();
+      ?.classList.toggle('hidden', continueTargetSelect?.value !== 'apple-notes');
+  }
+  continueTargetSelect?.addEventListener('change', updateAppleNotesHint);
+  updateAppleNotesHint();
 
   function showBatchProgress(processed, total) {
     if (!batchProgress) return;

@@ -91,10 +91,12 @@ export function buildDraftsUri({ title, content }) {
   return `drafts://x-callback-url/create?${serializeUriParams([['text', fullText]])}`;
 }
 
-// Apple Notes shows HTML tags as text, so turn <think> blocks into quotes.
+// Apple Notes shows HTML tags as text, so turn <think> blocks into quotes. Fenced code stays as it is.
 function thinkingAsQuote(content) {
-  return content?.replace(/^<think>\n([\s\S]*?)\n<\/think>$/gm, (_, thinking) =>
-    `**Thinking Process:**\n\n${thinking}`.replace(/^/gm, '> '),
+  return content?.replace(
+    /```[\s\S]*?```|~~~[\s\S]*?~~~|^<think>\n([\s\S]*?)\n<\/think>$/gm,
+    (match, thinking) =>
+      thinking === undefined ? match : `**Thinking Process:**\n\n${thinking}`.replace(/^/gm, '> '),
   );
 }
 
