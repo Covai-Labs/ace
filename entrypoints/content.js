@@ -813,7 +813,8 @@ export default defineContentScript({
                 });
               } else if (['doc', 'html'].includes(request.format)) {
                 await inlineConversationImages(conversation);
-              } else if (request.stripEncodedImages) {
+              }
+              if (request.stripEncodedImages) {
                 conversation.messages.forEach((msg) => {
                   msg.content = stripEncodedImages(msg.content);
                 });

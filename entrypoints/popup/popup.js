@@ -1131,7 +1131,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         const isNoteApp = NOTE_APP_TARGETS.includes(targetPlatform);
         const response = await sendTabMessage({
           ...(isNoteApp
-            ? { action: 'COPY_CHAT', format: 'markdown', stripEncodedImages: true }
+            ? {
+                action: 'COPY_CHAT',
+                format: 'markdown',
+                stripEncodedImages: true,
+                includeToc: false,
+              }
             : { action: 'GET_CONTINUATION_PAYLOAD' }),
           includeImages: includeImagesCheckbox.checked,
           parserMode: storedSettings.parserMode || 'auto',

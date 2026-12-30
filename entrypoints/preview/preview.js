@@ -1666,7 +1666,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }));
             payload = markdownFormatter.format(
               { ...activeConv, messages },
-              { ...exportOptions, includeToc: Boolean(includeTocCheckbox?.checked) },
+              { ...exportOptions, includeToc: false },
             );
           } else {
             payload = continuationFormatter.format(activeConv, '', { template, isArticle });

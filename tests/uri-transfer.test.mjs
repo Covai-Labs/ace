@@ -92,7 +92,7 @@ test('buildAppUri does not repeat the title heading of the Markdown export', () 
 });
 
 test('popup and preview send note apps the Markdown export instead of the AI prompt', () => {
-  assert.match(popupJs, /isNoteApp\s*\?\s*\{ action: 'COPY_CHAT', format: 'markdown'/);
+  assert.match(popupJs, /isNoteApp\s*\?\s*\{\s*action: 'COPY_CHAT',\s*format: 'markdown'/);
   assert.match(previewJs, /NOTE_APP_TARGETS\.includes\(targetPlatform\)/);
 });
 
