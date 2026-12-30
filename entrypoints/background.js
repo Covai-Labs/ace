@@ -47,8 +47,8 @@ async function isScanActive(tabId, frameId, queryId) {
 
 function selectScanResult(reports, incomplete) {
   const best = selectPreviewFrame(reports);
-  // A live unfinished scan could be the chat inside a generic wrapper.
-  if (incomplete && !(best?.isDedicatedAi && best.count > 0)) return { incomplete: true };
+  // Wait for slow chats until the deadline, then keep any usable report.
+  if (incomplete && !best) return { incomplete: true };
   return best;
 }
 
