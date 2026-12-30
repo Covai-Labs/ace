@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.34.0](https://github.com/Covai-Labs/ace/compare/v1.33.0...v1.34.0) (2026-12-30)
+
+
+### Features
+
+* request website access on demand for exports and transfers ([#321](https://github.com/Covai-Labs/ace/issues/321)) ([54cf91e](https://github.com/Covai-Labs/ace/commit/54cf91ecc10092093510fc55e8f57295245d7524))
+
 ## [1.33.0](https://github.com/Covai-Labs/ace/compare/v1.32.0...v1.33.0) (2026-12-30)
 
 
