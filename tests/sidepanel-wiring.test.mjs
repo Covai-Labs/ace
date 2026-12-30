@@ -93,7 +93,9 @@ test('safari manifest excludes side-panel and Firefox-only fields when built', (
   const manifest = JSON.parse(fs.readFileSync(safariManifestPath, 'utf8'));
   assert.equal(manifest.side_panel, undefined);
   assert.equal(manifest.sidebar_action, undefined);
-  assert.equal(manifest.browser_specific_settings, undefined);
+  assert.equal(manifest.browser_specific_settings?.gecko, undefined);
+  assert.equal(manifest.browser_specific_settings?.gecko_android, undefined);
   assert.ok(!manifest.permissions?.includes('sidePanel'));
+  assert.ok(!manifest.optional_permissions?.includes('downloads'));
   assert.equal(manifest.commands?.open_sidepanel, undefined);
 });
