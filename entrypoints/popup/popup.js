@@ -1,4 +1,3 @@
-import { getTransferTarget } from '../../content/transfer/targets.js';
 import { initI18n, applyI18n, t } from '../../content/utils/i18n.js';
 import {
   normalizeMessageNumbering,
@@ -16,12 +15,7 @@ import {
 } from '../../content/utils/feedback.js';
 import { buildBatchAiPrompt, extractAllTabsData } from '../../content/utils/batch-exporter.js';
 import { isSafariExtension } from '../../content/utils/browser-env.js';
-import {
-  injectContent,
-  requestBatchAccess,
-  requestDestination,
-} from '../../content/utils/site-access.js';
-import { requestPermission } from '../../content/utils/permissions.js';
+import { hasPermission, requestPermission } from '../../content/utils/permissions.js';
 import {
   initTooltips,
   registerShortcutHandler,
@@ -680,26 +674,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    const allowSite = document.getElementById('allow-current-site');
-    allowSite?.classList.add('hidden');
-    try {
-      await injectContent(tab.id, true);
-    } catch {
-      if (currentSeq !== availabilityCheckSeq) return;
-      actionsEl.classList.add('hidden');
-      chatInfoEl.classList.add('hidden');
-      showError();
-      if (allowSite && /^https?:/.test(tab.url)) {
-        const origin = new URL(tab.url).origin;
-        allowSite.textContent = 'Allow ACE on ' + origin;
-        allowSite.classList.remove('hidden');
-        allowSite.onclick = async () => {
-          if (await requestPermission({ origins: [origin + '/*'] })) await checkAvailability();
-        };
-      }
-      return;
-    }
-    if (currentSeq !== availabilityCheckSeq) return;
     establishSession(tab.id);
 
     chatInfoEl.classList.add('hidden');
@@ -790,7 +764,6 @@ document.addEventListener('DOMContentLoaded', async () => {
               target = 'chatgpt';
             }
             continueTargetSelect.value = target;
-            continueTargetSelect.dispatchEvent(new Event('change'));
           }
           chatInfoEl.classList.remove('hidden');
           actionsEl.classList.remove('hidden');
@@ -812,6 +785,24 @@ document.addEventListener('DOMContentLoaded', async () => {
       } catch (e) {
         const isNotReady = e.message && e.message.includes('Receiving end does not exist');
         logger.debug(`Attempt ${attempt + 1} communication status:`, e.message);
+        if (
+          isNotReady &&
+          attempt === 0 &&
+          typeof chrome !== 'undefined' &&
+          chrome.scripting?.executeScript
+        ) {
+          try {
+            logger.debug('Attempting on-demand script injection for tab:', tab.id);
+            await chrome.scripting.executeScript({
+              target: { tabId: tab.id },
+              files: ['content-scripts/content.js'],
+            });
+            await new Promise((resolve) => setTimeout(resolve, 200));
+            continue;
+          } catch (injectErr) {
+            logger.debug('Dynamic script injection failed:', injectErr);
+          }
+        }
         if (!isNotReady) {
           logger.debug('Unexpected error connecting to tab:', e);
           showError();
@@ -1114,10 +1105,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (transferBtn) {
     transferBtn.addEventListener('click', async () => {
       const targetPlatform = continueTargetSelect ? continueTargetSelect.value : 'chatgpt';
-      if (!(await requestDestination(targetPlatform))) {
-        setStatus('error', 'Allow access to the destination to transfer this chat.');
-        return;
-      }
       transferBtn.disabled = true;
       setBtnLabel(transferBtn, t('statusExporting') || 'Transferring...');
       setStatus('exporting', t('statusExporting') || 'Transferring...');
@@ -1159,14 +1146,13 @@ document.addEventListener('DOMContentLoaded', async () => {
               logger.warn('Failed to copy to clipboard on transfer:', err);
             }
           }
-          const transfer = await globalThis.chrome.runtime.sendMessage({
+          await chrome.runtime.sendMessage({
             action: 'TRANSFER_CHAT',
             targetPlatform: targetPlatform,
             title: filenameInput ? filenameInput.value : 'AI Conversation',
             payload: response.payload,
             autoSend,
           });
-          if (!transfer?.success) throw new Error(transfer?.error || 'Transfer failed.');
           setStatus('ready', `Opening ${targetPlatform}...`);
         } else {
           setStatus('error', 'Transfer Failed: ' + (response?.error || 'No content'));
@@ -1191,27 +1177,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  function batchTarget() {
-    const target = continueTargetSelect?.value;
-    return getTransferTarget(target)?.id || 'chatgpt';
-  }
+  let hasDownloadsPermission = false;
+  hasPermission('downloads').then((granted) => {
+    hasDownloadsPermission = granted;
+  });
 
-  function updateBatchHint() {
-    const hint = document.getElementById('batch-access-hint');
-    if (!hint) return;
-    const scope = 'Reads all eligible tabs in this window, including ordinary webpages. ';
-    hint.textContent =
-      scope +
-      (batchModeSelect?.value === 'ai'
-        ? 'Transfers their content to ' +
-          new URL(getTransferTarget(batchTarget()).url).hostname +
-          ' and may send it automatically. Change the destination in Transfer.'
-        : 'Files are saved locally.') +
-      (isSafariExtension() ? '' : ' Requires all-site access.');
+  async function ensureDownloadsPermission() {
+    if (hasDownloadsPermission) return true;
+    const granted = await requestPermission('downloads');
+    if (granted) {
+      hasDownloadsPermission = true;
+      return true;
+    }
+    return false;
   }
-  batchModeSelect?.addEventListener('change', updateBatchHint);
-  continueTargetSelect?.addEventListener('change', updateBatchHint);
-  updateBatchHint();
 
   function showBatchProgress(processed, total) {
     if (!batchProgress) return;
@@ -1251,8 +1230,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
   }
 
-  async function triggerBatchExport(mode, targetAi) {
+  async function triggerBatchExport(mode) {
     const currentWin = await chrome.windows.getCurrent();
+    const noteAppTargets = ['obsidian', 'logseq', 'bear', 'noteplan', 'drafts'];
+    let targetAi = continueTargetSelect ? continueTargetSelect.value : 'chatgpt';
+    if (noteAppTargets.includes(targetAi)) {
+      targetAi = 'chatgpt';
+    }
     const options = {
       includeImages: includeImagesCheckbox ? includeImagesCheckbox.checked : true,
     };
@@ -1289,15 +1273,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     batchExportBtn.addEventListener('click', async () => {
       const mode = batchModeSelect ? batchModeSelect.value : 'zip';
 
-      const targetAi = batchTarget();
-      if (!(await requestBatchAccess(mode))) {
-        batchProgress?.classList.remove('hidden');
-        showBatchError(
-          mode === 'ai'
-            ? 'Allow all sites to read background tabs.'
-            : 'Allow all sites and downloads to save background tabs.',
-        );
-        return;
+      if (mode === 'zip' || mode === 'combined') {
+        const permitted = await ensureDownloadsPermission();
+        if (!permitted) {
+          if (batchProgress) {
+            batchProgress.classList.remove('hidden');
+            batchProgress.textContent =
+              t('batchDownloadPermissionDenied') ||
+              'Downloads permission is required to save batch files.';
+            setTimeout(() => {
+              batchProgress.classList.add('hidden');
+            }, 4000);
+          }
+          return;
+        }
       }
 
       batchExportBtn.disabled = true;
@@ -1307,7 +1296,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       try {
-        await triggerBatchExport(mode, targetAi);
+        await triggerBatchExport(mode);
       } catch (err) {
         logger.error('Failed to trigger batch export:', err);
         if (batchProgress) batchProgress.textContent = 'Batch export failed.';

@@ -356,7 +356,6 @@
           </div>
 
           <div class="error-container hidden" id="error-msg">
-            <button id="allow-current-site" type="button" class="primary-btn hidden"></button>
             <div class="copilot-redirect-box hidden" id="copilot-redirect-box">
               <span class="copilot-redirect-icon">💡</span>
               <div class="copilot-redirect-content">
@@ -427,7 +426,7 @@
               </optgroup>
             </select>
             <p class="panel-hint">
-              ACE needs access to the selected AI site to fill its chat. Note apps open directly.
+              Copies conversation context and opens your selected AI chat or PKM app.
             </p>
             <button
               id="transfer-btn"
@@ -453,14 +452,14 @@
               <option value="combined">Merged Markdown (.md)</option>
               <option value="ai">AI Synthesis Prompt</option>
             </select>
-            <p class="panel-hint" id="batch-access-hint">
-              Reads all eligible tabs in this window, including ordinary webpages.
+            <p class="panel-hint">
+              Exports all open AI chat tabs in the current window into one package.
             </p>
             <button
               id="batch-export-btn"
               class="primary-btn"
               type="button"
-              data-tooltip="Export all eligible tabs"
+              data-tooltip="Export all open AI chat tabs"
               data-shortcut="E"
             >
               <svg viewBox="0 0 24 24" class="icon-svg" aria-hidden="true">
