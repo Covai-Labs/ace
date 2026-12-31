@@ -104,3 +104,43 @@ test("Indented literal fence does not hide later ChatGPT search links", () => {
     "Example:\n\n    ```md\n\nLater: [First Song](https://music.example.com/album/first-song/1?i=2)",
   );
 });
+
+test("Fenced code block inside a numbered list keeps ChatGPT search links untouched", () => {
+  const inList = [
+    messages[0],
+    {
+      author: { role: "assistant" },
+      content: {
+        content_type: "text",
+        parts: [
+          "1. Step one:\n\n    ```jsx\n    <Link url={turn100001search0.url.uri}>code</Link>\n    ```\n\n2. See <Link url={turn100001search0.url.uri}>First Song</Link>",
+        ],
+      },
+      metadata: { content_references: [], search_result_groups: [] },
+    },
+  ];
+  assert.equal(
+    render(linearizeMessagesArray(inList, false)).trim(),
+    "1. Step one:\n\n    ```jsx\n    <Link url={turn100001search0.url.uri}>code</Link>\n    ```\n\n2. See [First Song](https://music.example.com/album/first-song/1?i=2)",
+  );
+});
+
+test("Wrapped ChatGPT search link inside a multiline inline code span stays untouched", () => {
+  const wrappedCode = [
+    messages[0],
+    {
+      author: { role: "assistant" },
+      content: {
+        content_type: "text",
+        parts: [
+          "Example: `<Link url={turn100001search0.url.uri}>First\nSong</Link>` stays.",
+        ],
+      },
+      metadata: { content_references: [], search_result_groups: [] },
+    },
+  ];
+  assert.equal(
+    render(linearizeMessagesArray(wrappedCode, false)).trim(),
+    "Example: `<Link url={turn100001search0.url.uri}>First\nSong</Link>` stays.",
+  );
+});
