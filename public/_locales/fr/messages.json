@@ -761,8 +761,6 @@
     "message": "ACE follows a strict least-privilege approach. Certain features require optional browser permissions that you can grant or revoke at any time.",
     "description": "Help text for permissions section in options"
   },
-  "permissionsSitesTitle": { "message": "Tous les sites" },
-  "permissionsSitesDesc": { "message": "Autorise les exports groupés, les discussions intégrées et le panneau latéral sur plusieurs onglets. Sans cette autorisation, activez ACE par un clic." },
   "permissionsDownloadsTitle": {
     "message": "Downloads Permission",
     "description": "Title for downloads permission row in options"
@@ -799,7 +797,6 @@
     "message": "Downloads permission is required to save batch files.",
     "description": "Message shown when downloads permission is denied for batch export"
   },
-  "permissionRevokeFailed": { "message": "Impossible de révoquer l’autorisation." },
   "permissionDeniedToast": {
     "message": "Permission request was cancelled or denied.",
     "description": "Toast message shown when user cancels or denies an optional permission request"

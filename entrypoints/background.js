@@ -1,16 +1,4 @@
-import {
-  getTransferTarget,
-  TRANSFER_TARGETS,
-  TRANSFER_TARGET_IDS,
-} from '../content/transfer/targets.js';
-import {
-  destinationAccess,
-  injectContent,
-  requestDestination,
-  allSites,
-} from '../content/utils/site-access.js';
-import { isSafariExtension } from '../content/utils/browser-env.js';
-import { hasPermission } from '../content/utils/permissions.js';
+import { getAltShiftPrefix } from '../content/utils/shortcut-label.js';
 import { formatSelectionPrompt } from '../content/formatters/continuation.js';
 import {
   batchExportTabs,
@@ -31,17 +19,52 @@ export default defineBackground(() => {
     chrome.runtime.setUninstallURL(UNINSTALL_URL);
   }
 
+  const TRANSFER_TARGETS = [
+    { id: 'chatgpt', label: 'ChatGPT' },
+    { id: 'claude', label: 'Claude' },
+    { id: 'gemini', label: 'Gemini' },
+    { id: 'deepseek', label: 'DeepSeek' },
+    { id: 'perplexity', label: 'Perplexity' },
+    { id: 'qwen', label: 'Qwen' },
+    { id: 'mistral', label: 'Mistral' },
+    { id: 'lumo', label: 'Lumo' },
+    { id: 'copilot', label: 'Copilot' },
+    { id: 'meta', label: 'Meta AI' },
+    { id: 'z_ai', label: 'Z.ai' },
+    { id: 'grok', label: 'Grok' },
+    { id: 'dola', label: 'Dola' },
+  ];
+
+  const TRANSFER_TARGET_IDS = TRANSFER_TARGETS.map((t) => t.id);
+
+  // Transfer-only registry (12 targets). Export/parsing still supports all platforms.
+  const PLATFORM_URLS = {
+    chatgpt: 'https://chatgpt.com/',
+    claude: 'https://claude.ai/new',
+    gemini: 'https://gemini.google.com/app',
+    deepseek: 'https://chat.deepseek.com/',
+    perplexity: 'https://www.perplexity.ai/',
+    qwen: 'https://chat.qwen.ai/',
+    mistral: 'https://chat.mistral.ai/',
+    lumo: 'https://lumo.proton.me/',
+    copilot: 'https://copilot.com/',
+    meta: 'https://www.meta.ai/',
+    z_ai: 'https://chat.z.ai/',
+    grok: 'https://grok.com/',
+    dola: 'https://www.dola.com/',
+  };
+
   const SUPPORTED_DOCUMENT_URL_PATTERNS = ['<all_urls>'];
 
   let setupContextMenusSeq = 0;
   let lastKnownShowContextMenu;
   let lastKnownDefaultFormat = 'markdown';
 
-  function getFormatDownloadTitle(format) {
+  function getFormatDownloadTitle(format, altShift) {
     if (format === 'markdown') {
       const downloadTitle =
         chrome.i18n?.getMessage('contextMenuDownloadMarkdown') || 'Download Markdown';
-      return `${downloadTitle} (Alt+Shift+D)`;
+      return `${downloadTitle} (${altShift}D)`;
     }
     const titles = {
       text: 'Download Plain Text',
@@ -55,10 +78,10 @@ export default defineBackground(() => {
     return titles[format] || `Download ${(format || 'markdown').toUpperCase()}`;
   }
 
-  function getFormatCopyTitle(format) {
+  function getFormatCopyTitle(format, altShift) {
     if (format === 'markdown') {
       const copyTitle = chrome.i18n?.getMessage('contextMenuCopyMarkdown') || 'Copy Markdown';
-      return `${copyTitle} (Alt+Shift+C)`;
+      return `${copyTitle} (${altShift}C)`;
     }
     const titles = {
       text: 'Copy Plain Text',
@@ -69,7 +92,7 @@ export default defineBackground(() => {
       return titles[format];
     }
     const copyTitle = chrome.i18n?.getMessage('contextMenuCopyMarkdown') || 'Copy Markdown';
-    return `${copyTitle} (Alt+Shift+C)`;
+    return `${copyTitle} (${altShift}C)`;
   }
 
   async function setupContextMenus() {
@@ -108,12 +131,15 @@ export default defineBackground(() => {
       return;
     }
 
+    const altShift = await getAltShiftPrefix();
+    if (currentSeq !== setupContextMenusSeq) return;
+
     chrome.contextMenus.removeAll(() => {
       if (currentSeq !== setupContextMenusSeq) return;
 
       const parentTitle = chrome.i18n?.getMessage('contextMenuParent') || 'ACE - Export';
-      const copyTitle = getFormatCopyTitle(defaultFormat);
-      const downloadTitle = getFormatDownloadTitle(defaultFormat);
+      const copyTitle = getFormatCopyTitle(defaultFormat, altShift);
+      const downloadTitle = getFormatDownloadTitle(defaultFormat, altShift);
       const previewTitle =
         chrome.i18n?.getMessage('contextMenuOpenPreview') || 'Open in Preview Tab';
       const sendToAITitle = chrome.i18n?.getMessage('contextMenuSendToAI') || 'Send to AI';
@@ -148,7 +174,7 @@ export default defineBackground(() => {
       chrome.contextMenus.create({
         id: 'ai-exporter-open-preview',
         parentId: 'ai-exporter-root',
-        title: `${previewTitle} (Alt+Shift+P)`,
+        title: `${previewTitle} (${altShift}P)`,
         contexts: ['page', 'selection'],
         documentUrlPatterns: SUPPORTED_DOCUMENT_URL_PATTERNS,
       });
@@ -212,6 +238,38 @@ export default defineBackground(() => {
       }
       await syncSidePanelBehavior();
       await setupContextMenus();
+
+      // Inject content script into existing tabs on install/reload (skip if already active)
+      if (typeof chrome !== 'undefined' && chrome.scripting?.executeScript && chrome.tabs?.query) {
+        try {
+          const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
+          await Promise.allSettled(
+            tabs.map(async (t) => {
+              if (!t.id) return;
+              if (typeof chrome.tabs.sendMessage === 'function') {
+                try {
+                  const pong = await chrome.tabs.sendMessage(
+                    t.id,
+                    { action: 'PING' },
+                    { frameId: 0 },
+                  );
+                  if (pong?.ok) return;
+                } catch {
+                  // Content script is not active in the top frame yet — inject below.
+                }
+              }
+              await chrome.scripting
+                .executeScript({
+                  target: { tabId: t.id },
+                  files: ['content-scripts/content.js'],
+                })
+                .catch(() => {});
+            }),
+          );
+        } catch (e) {
+          console.warn('[AI Exporter Background] Failed to inject content script on install:', e);
+        }
+      }
     });
   }
 
@@ -233,13 +291,8 @@ export default defineBackground(() => {
       return { success: true, uri: appUri };
     }
 
-    const destination = getTransferTarget(target);
-    if (!destination) {
+    if (!TRANSFER_TARGET_IDS.includes(target)) {
       throw new Error(`Unsupported transfer target: ${target}`);
-    }
-
-    if (!isSafariExtension() && !(await hasPermission(destinationAccess(target)))) {
-      throw new Error('Access to the destination is required for transfer.');
     }
 
     const isOversized = (payload || '').length > 7000000; // > 10 chunks of 700KB
@@ -247,7 +300,7 @@ export default defineBackground(() => {
       throw new Error('Transfer payload is too large.');
     }
 
-    const { url } = destination;
+    const url = PLATFORM_URLS[target] || 'https://chatgpt.com/';
     const tab = await chrome.tabs.create({ url });
     const base = {
       targetPlatform: target,
@@ -268,8 +321,6 @@ export default defineBackground(() => {
           payload,
         );
       }
-      // The destination can finish loading before storage.set resolves.
-      if (!isSafariExtension()) void deliverTransfer(tab.id);
       pruneTransferKeys();
     } else {
       // No tab id (rare) — legacy singular record so transfer still works.
@@ -291,21 +342,6 @@ export default defineBackground(() => {
   }
 
   async function handleTransferContextMenu(targetId, info, tab) {
-    let selectedText = info.selectionText?.trim() || '';
-    const granted = await requestDestination(targetId);
-    if (!granted) {
-      try {
-        await injectContent(tab.id);
-        await chrome.tabs.sendMessage(tab.id, {
-          action: 'SHOW_TOAST',
-          message: 'Allow the destination in ACE’s Transfer tab, then retry.',
-          toastType: 'error',
-        });
-      } catch (err) {
-        console.warn('Cannot display permission notice on this page', err);
-      }
-      return;
-    }
     let syncData;
     try {
       syncData = await chrome.storage.sync.get([
@@ -322,18 +358,7 @@ export default defineBackground(() => {
     const targetFrameId = typeof info.frameId === 'number' ? info.frameId : undefined;
     let sendOptions = targetFrameId !== undefined ? { frameId: targetFrameId } : undefined;
 
-    // Browser-provided selections are sufficient for transfer. Clipboard
-    // mirroring is best effort on pages that block content scripts.
-    if (!selectedText || copyToClipboard) {
-      try {
-        await injectContent(tab.id, true);
-      } catch (err) {
-        if (!selectedText) {
-          console.warn('Cannot extract content from this page', err);
-          return;
-        }
-      }
-    }
+    let selectedText = info.selectionText ? info.selectionText.trim() : '';
 
     // If info.selectionText is empty, query content script in tab
     if (!selectedText && tab && tab.id !== undefined) {
@@ -529,8 +554,6 @@ export default defineBackground(() => {
       if (request.action === 'BATCH_EXPORT_TABS') {
         void (async () => {
           try {
-            if (!isSafariExtension() && !(await hasPermission(allSites)))
-              throw new Error('Allow all sites to export background tabs.');
             const mode = request.mode || 'zip';
             const windowId = request.windowId || null;
             const options = request.options || {};
@@ -658,13 +681,6 @@ export default defineBackground(() => {
   ) {
     const tab = targetTab || (await getActiveTab());
     if (!tab || !tab.id) return;
-
-    try {
-      await injectContent(tab.id, true);
-    } catch (err) {
-      console.warn('Cannot access this tab', err);
-      return;
-    }
 
     if (command === 'copy_markdown' || command === 'copy_format') {
       try {
@@ -859,28 +875,19 @@ export default defineBackground(() => {
     })();
   }
 
-  async function deliverTransfer(tabId) {
-    try {
-      const key = `xfer_${tabId}`;
-      const data = (await chrome.storage.local.get(key))?.[key];
-      if (!data || Date.now() - (data.timestamp || 0) > 300000) return;
-      if (!isSafariExtension()) {
-        const tab = await chrome.tabs.get(tabId);
-        if (!tab.url || new URL(tab.url).origin !== new URL(data.url).origin) return;
-        await injectContent(tabId);
-      }
-      await chrome.tabs.sendMessage(tabId, { action: 'TRY_TRANSFER_INJECT', key });
-    } catch (err) {
-      console.debug('Transfer destination unavailable', err);
-    }
-  }
-
+  // Nudge the target tab once it finishes loading so late-hydrating
+  // composers (React/SPA) get a retry even if document_idle fired early.
   if (typeof chrome !== 'undefined' && chrome.tabs?.onUpdated) {
-    chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-      // On navigation, executeScript defaults to document_idle. A stalled
-      // subresource can delay 'complete' well past the record lifetime.
-      if (changeInfo?.status === 'complete' || (changeInfo?.url && !isSafariExtension())) {
-        void deliverTransfer(tabId);
+    chrome.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
+      if (!changeInfo || changeInfo.status !== 'complete') return;
+      try {
+        const key = `xfer_${tabId}`;
+        const res = await chrome.storage.local.get(key);
+        const data = res && res[key];
+        if (!data || Date.now() - (data.timestamp || 0) > 300000) return;
+        chrome.tabs.sendMessage(tabId, { action: 'TRY_TRANSFER_INJECT', key }).catch(() => {});
+      } catch {
+        // Ignore
       }
     });
   }
