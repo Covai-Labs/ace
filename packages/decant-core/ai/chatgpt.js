@@ -451,6 +451,25 @@ function cleanApiPartText(partText) {
   ).trim();
 }
 
+// Web search results of the whole conversation, keyed by the id that links such
+// as <Link url={turn0search0.url.uri}> use. These links have no
+// content_references entry, and their results can sit in a skipped message.
+function collectSearchResults(apiMessages) {
+  const results = {};
+  for (const msg of apiMessages) {
+    for (const group of msg?.metadata?.search_result_groups ?? []) {
+      for (const entry of group?.entries ?? []) {
+        const ref = entry?.ref_id;
+        if (!ref || !entry.url) continue;
+        results[`turn${ref.turn_index}${ref.ref_type}${ref.ref_index}`] = [
+          entry,
+        ];
+      }
+    }
+  }
+  return results;
+}
+
 // Linearize the newer backend-api conversation shape, which returns a
 // `messages` array instead of a `mapping` tree. Output segments match the
 // mapping-based linearize() format ({ type: "text" | "thought" | "image" })
@@ -458,6 +477,7 @@ function cleanApiPartText(partText) {
 export function linearizeMessagesArray(apiMessages, includeImages) {
   const messages = [];
   if (!Array.isArray(apiMessages)) return messages;
+  const searchResults = collectSearchResults(apiMessages);
 
   const pushOrMerge = (entry, isThoughtMsg) => {
     if (
@@ -646,7 +666,7 @@ export function linearizeMessagesArray(apiMessages, includeImages) {
       ? new Date(msg.create_time * 1000).toLocaleString()
       : null;
     // Citation / image-group references, mirroring the mapping path.
-    const citeMap = {};
+    const citeMap = { ...searchResults };
     const imageGroupMap = {};
     for (const ref of msg?.metadata?.content_references ?? []) {
       if (ref.matched_text) {
@@ -723,6 +743,9 @@ export function linearize(mapping, includeImages, currentNodeId) {
   }
 
   const messages = [];
+  const searchResults = collectSearchResults(
+    Object.values(mapping).map((node) => node?.message),
+  );
 
   for (const node of path) {
     const msg = node.message;
@@ -914,7 +937,7 @@ export function linearize(mapping, includeImages, currentNodeId) {
         : null;
 
       if (segments.length) {
-        const citeMap = {};
+        const citeMap = { ...searchResults };
         const imageGroupMap = {};
         for (const ref of msg?.metadata?.content_references ?? []) {
           if (ref.matched_text) {
@@ -959,6 +982,53 @@ export function linearize(mapping, includeImages, currentNodeId) {
   }
 
   return messages;
+}
+
+const CODE_FENCE = /^[ \t>]*(?:[-*+] +|\d+[.)] +)?(`{3,}(?!.*`)|~{3,})/;
+const INLINE_CODE = /(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g;
+const SEARCH_LINK_PATTERNS = [
+  // <Link url={turn0search0.url.uri}>label</Link>
+  /<Link\s+url=\{(?<refId>turn\d+[a-z_]+\d+)\.url\.uri\}>(?<label>.*?)<\/Link>/g,
+  // [label]({turn0search0.url.uri})
+  /\[(?<label>(?:[^[\]]|\[[^[\]]*\])*)\]\(\{(?<refId>turn\d+[a-z_]+\d+)\.url\.uri\}\)/g,
+];
+
+function replaceSearchLinks(line, pattern, citeMap) {
+  const code = [...line.matchAll(INLINE_CODE)];
+  return line.replace(pattern, (match, ...args) => {
+    const { refId, label } = args.at(-1);
+    const offset = args.at(-3);
+    if (code.some((c) => offset >= c.index && offset < c.index + c[0].length))
+      return match;
+    const url = citeMap?.[refId]?.[0]?.url
+      .replaceAll("(", "%28")
+      .replaceAll(")", "%29");
+    return url ? `[${label.trim()}](${url})` : label.trim();
+  });
+}
+
+// Turn links to web search results into Markdown links, except in code.
+function resolveSearchLinks(text, citeMap) {
+  let openFence = "";
+  return text
+    .split("\n")
+    .map((line) => {
+      const fence = line.match(CODE_FENCE)?.[1];
+      if (openFence) {
+        if (fence?.startsWith(openFence) && line.trimEnd().endsWith(fence))
+          openFence = "";
+        return line;
+      }
+      if (fence) {
+        openFence = fence;
+        return line;
+      }
+      return SEARCH_LINK_PATTERNS.reduce(
+        (result, pattern) => replaceSearchLinks(result, pattern, citeMap),
+        line,
+      );
+    })
+    .join("\n");
 }
 
 function cleanMarkdownFromApi(text, citeMap, imageGroupMap) {
@@ -1041,6 +1111,9 @@ function cleanMarkdownFromApi(text, citeMap, imageGroupMap) {
       return ` (${formatted.join(", ")})`;
     },
   );
+
+  // 5. Resolve links to web search results
+  text = resolveSearchLinks(text, citeMap);
 
   text = normalizeLatexMath(text);
 

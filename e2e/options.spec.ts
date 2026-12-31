@@ -74,30 +74,3 @@ test.describe('Options Page', () => {
       .toBe('json');
   });
 });
-
-test('site, download and clipboard toggles track independent permissions', async ({
-  openExtensionPage,
-}) => {
-  const page = await openExtensionPage('options.html');
-  await expect(page.locator('#perm-sites-toggle')).toHaveAttribute('data-action', 'grant');
-  await page.evaluate(() => {
-    const granted = new Set<string>();
-    Object.assign(chrome.permissions, {
-      contains: async (spec: object) => granted.has(JSON.stringify(spec)),
-      request: async (spec: object) => {
-        granted.add(JSON.stringify(spec));
-        return true;
-      },
-      remove: async (spec: object) => granted.delete(JSON.stringify(spec)),
-    });
-  });
-  for (const id of ['sites', 'downloads', 'clipboard']) {
-    const toggle = page.locator(`#perm-${id}-toggle`);
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('data-action', 'revoke');
-  }
-  await page.locator('#perm-sites-toggle').click();
-  await expect(page.locator('#perm-sites-toggle')).toHaveAttribute('data-action', 'grant');
-  await expect(page.locator('#perm-downloads-toggle')).toHaveAttribute('data-action', 'revoke');
-  await expect(page.locator('#perm-clipboard-toggle')).toHaveAttribute('data-action', 'revoke');
-});

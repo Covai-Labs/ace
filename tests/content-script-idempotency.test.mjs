@@ -159,7 +159,7 @@ test('content script re-initializes if previous context runtime becomes invalida
   }
 });
 
-test('background onInstalled leaves existing tabs untouched', async () => {
+test('background onInstalled skips executeScript when PING succeeds and injects when PING fails', async () => {
   const env = setupBrowserGlobals({
     tabs: [
       { id: 101, url: 'https://gemini.google.com/app/abc' },
@@ -180,8 +180,20 @@ test('background onInstalled leaves existing tabs untouched', async () => {
 
     await env.installedListeners[0]({ reason: 'update' });
 
-    assert.deepEqual(env.sendMessageCalls, []);
-    assert.deepEqual(env.executeScriptCalls, []);
+    assert.deepEqual(
+      env.sendMessageCalls.map((c) => ({
+        tabId: c.tabId,
+        action: c.message.action,
+        options: c.options,
+      })),
+      [
+        { tabId: 101, action: 'PING', options: { frameId: 0 } },
+        { tabId: 202, action: 'PING', options: { frameId: 0 } },
+      ],
+    );
+    assert.equal(env.executeScriptCalls.length, 1);
+    assert.equal(env.executeScriptCalls[0].target.tabId, 202);
+    assert.deepEqual(env.executeScriptCalls[0].files, ['content-scripts/content.js']);
   } finally {
     env.restore();
   }
