@@ -1204,6 +1204,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     return false;
   }
 
+  function updateAppleNotesHint() {
+    document
+      .getElementById('apple-notes-hint')
+      ?.classList.toggle('hidden', continueTargetSelect?.value !== 'apple-notes');
+  }
+  continueTargetSelect?.addEventListener('change', updateAppleNotesHint);
+  updateAppleNotesHint();
+
   function showBatchProgress(processed, total) {
     if (!batchProgress) return;
     batchProgress.classList.remove('hidden');

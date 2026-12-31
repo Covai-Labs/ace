@@ -96,6 +96,26 @@ test('popup and preview send note apps the Markdown export instead of the AI pro
   assert.match(previewJs, /NOTE_APP_TARGETS\.includes\(targetPlatform\)/);
 });
 
+test('buildAppUri runs the Apple Notes shortcut with the Markdown as input', () => {
+  const content = '# Trip & plan\n\n- café 🐢\n- 50% + 1';
+  const uri = buildAppUri('apple-notes', { title: 'Ignored', content });
+  assert.ok(uri.startsWith('shortcuts://run-shortcut?name=Save%20to%20Apple%20Notes&input=text&'));
+  assert.ok(!uri.includes('+'));
+  assert.equal(new URL(uri).searchParams.get('text'), content);
+});
+
+test('buildAppUri turns thinking blocks into quotes for Apple Notes', () => {
+  const content = '# T\n\n<think>\nStep 1\n\nStep 2\n</think>\n\nAnswer';
+  const uri = buildAppUri('apple-notes', { title: 'T', content });
+  assert.equal(
+    new URL(uri).searchParams.get('text'),
+    '# T\n\n> **Thinking Process:**\n> \n> Step 1\n> \n> Step 2\n\nAnswer',
+  );
+  const code = '# T\n\n```xml\n<think>\nStep 1\n</think>\n```';
+  const codeUri = buildAppUri('apple-notes', { title: 'T', content: code });
+  assert.equal(new URL(codeUri).searchParams.get('text'), code);
+});
+
 test('popup, preview, and options UI include PKM app options', () => {
   assert.match(popupHtml, /<option value="obsidian">Obsidian<\/option>/);
   assert.match(popupHtml, /<option value="logseq">Logseq<\/option>/);
@@ -107,4 +127,7 @@ test('popup, preview, and options UI include PKM app options', () => {
   assert.match(optionsHtml, /id="obsidian-vault-input"/);
   assert.match(optionsJs, /obsidianVaultName/);
   assert.match(backgroundJs, /NOTE_APP_TARGETS/);
+  assert.match(popupHtml, /<option value="apple-notes">Apple Notes<\/option>/);
+  assert.match(previewHtml, /<option value="apple-notes">Apple Notes<\/option>/);
+  assert.match(optionsHtml, /<option value="apple-notes">/);
 });
