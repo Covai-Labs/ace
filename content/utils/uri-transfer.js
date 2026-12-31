@@ -3,6 +3,8 @@
  * Supports Obsidian, Logseq, Bear, NotePlan, and Drafts
  */
 
+export const NOTE_APP_TARGETS = ['obsidian', 'logseq', 'bear', 'noteplan', 'drafts'];
+
 export function cleanUriTitle(title) {
   if (!title) return 'AI Conversation';
   // Remove Obsidian/Markdown reserved characters (# | ^ [ ]) and OS invalid characters (/ \ : * ? " < > |)
@@ -86,7 +88,13 @@ export function buildDraftsUri({ title, content }) {
   return `drafts://x-callback-url/create?${serializeUriParams([['text', fullText]])}`;
 }
 
-export function buildAppUri(target, { title, content, vault }) {
+// Note apps receive the title separately, so drop the heading the Markdown export starts with.
+function withoutTitleHeading(content) {
+  return content ? content.replace(/^# .*\n+/, '') : content;
+}
+
+export function buildAppUri(target, { title, content: markdown, vault }) {
+  const content = withoutTitleHeading(markdown);
   switch (target) {
     case 'obsidian':
       return buildObsidianUri({ title, content, vault });

@@ -1,3 +1,4 @@
+import { NOTE_APP_TARGETS } from '../../content/utils/uri-transfer.js';
 import { MarkdownFormatter } from '../../content/formatters/markdown.js';
 import { TextFormatter } from '../../content/formatters/text.js';
 import { JsonFormatter } from '../../content/formatters/json.js';
@@ -1669,7 +1670,19 @@ document.addEventListener('DOMContentLoaded', async () => {
           const activeConv = getActiveConversation();
           const source = activeConv?.metadata?.Source || '';
           const isArticle = source === 'Web Article' || source === 'WebArticle';
-          payload = continuationFormatter.format(activeConv, '', { template, isArticle });
+          if (NOTE_APP_TARGETS.includes(targetPlatform)) {
+            // Note apps get the Markdown export, not the prompt that continues the chat.
+            const messages = activeConv.messages.map((msg) => ({
+              ...msg,
+              content: stripEncodedImages(msg.content),
+            }));
+            payload = markdownFormatter.format(
+              { ...activeConv, messages },
+              { ...exportOptions, includeToc: false },
+            );
+          } else {
+            payload = continuationFormatter.format(activeConv, '', { template, isArticle });
+          }
         } else {
           payload = stripEncodedImages(markdownContent || activeContent);
         }

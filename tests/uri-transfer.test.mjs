@@ -5,9 +5,12 @@ import {
   buildObsidianUri,
   cleanObsidianTitle,
   buildAppUri,
+  NOTE_APP_TARGETS,
 } from '../content/utils/uri-transfer.js';
 
 const popupHtml = fs.readFileSync('entrypoints/popup/index.html', 'utf8');
+const popupJs = fs.readFileSync('entrypoints/popup/popup.js', 'utf8');
+const previewJs = fs.readFileSync('entrypoints/preview/preview.js', 'utf8');
 const previewHtml = fs.readFileSync('entrypoints/preview/index.html', 'utf8');
 const optionsHtml = fs.readFileSync('entrypoints/options/index.html', 'utf8');
 const optionsJs = fs.readFileSync('entrypoints/options/options.js', 'utf8');
@@ -78,6 +81,21 @@ test('buildAppUri generates URIs for Logseq, Bear, NotePlan, and Drafts with %20
   assert.ok(drafts.includes('text=%23%20Draft%20Note%0A%0AChat%20content'));
 });
 
+test('buildAppUri does not repeat the title heading of the Markdown export', () => {
+  const content = '# My chat\n\n**Source:** Claude  \n\n## Prompt:\nHi\n\n# Heading in a message\n';
+  for (const target of NOTE_APP_TARGETS) {
+    const uri = decodeURIComponent(buildAppUri(target, { title: 'My chat', content }));
+    assert.equal(uri.split('My chat').length - 1, 1, target);
+    assert.ok(uri.includes('**Source:** Claude'), target);
+    assert.ok(uri.includes('# Heading in a message'), target);
+  }
+});
+
+test('popup and preview send note apps the Markdown export instead of the AI prompt', () => {
+  assert.match(popupJs, /isNoteApp\s*\?\s*\{\s*action: 'COPY_CHAT',\s*format: 'markdown'/);
+  assert.match(previewJs, /NOTE_APP_TARGETS\.includes\(targetPlatform\)/);
+});
+
 test('popup, preview, and options UI include PKM app options', () => {
   assert.match(popupHtml, /<option value="obsidian">Obsidian<\/option>/);
   assert.match(popupHtml, /<option value="logseq">Logseq<\/option>/);
@@ -88,5 +106,5 @@ test('popup, preview, and options UI include PKM app options', () => {
   assert.match(optionsHtml, /<option value="logseq">Logseq \(logseq:\/\/\)<\/option>/);
   assert.match(optionsHtml, /id="obsidian-vault-input"/);
   assert.match(optionsJs, /obsidianVaultName/);
-  assert.match(backgroundJs, /uriAppTargets/);
+  assert.match(backgroundJs, /NOTE_APP_TARGETS/);
 });

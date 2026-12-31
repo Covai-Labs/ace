@@ -16,6 +16,7 @@ import {
 import { buildBatchAiPrompt, extractAllTabsData } from '../../content/utils/batch-exporter.js';
 import { isSafariExtension } from '../../content/utils/browser-env.js';
 import { hasPermission, requestPermission } from '../../content/utils/permissions.js';
+import { NOTE_APP_TARGETS } from '../../content/utils/uri-transfer.js';
 import {
   initTooltips,
   registerShortcutHandler,
@@ -1113,14 +1114,25 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       try {
+        // Note apps get the Markdown export, not the prompt that continues the chat.
+        const isNoteApp = NOTE_APP_TARGETS.includes(targetPlatform);
         const response = await sendTabMessage({
-          action: 'GET_CONTINUATION_PAYLOAD',
+          ...(isNoteApp
+            ? {
+                action: 'COPY_CHAT',
+                format: 'markdown',
+                stripEncodedImages: true,
+                includeToc: false,
+              }
+            : { action: 'GET_CONTINUATION_PAYLOAD' }),
           includeImages: includeImagesCheckbox.checked,
           parserMode: storedSettings.parserMode || 'auto',
           articleEngine: storedSettings.articleEngine || 'auto',
         });
 
-        if (response && response.success && response.payload) {
+        const payload = isNoteApp ? response?.content : response?.payload;
+
+        if (response && response.success && payload) {
           let autoSend = true;
           let copyToClipboard = false;
           try {
@@ -1137,10 +1149,10 @@ document.addEventListener('DOMContentLoaded', async () => {
           } catch {
             // Default to auto-send
           }
-          if (copyToClipboard && response.payload) {
+          if (copyToClipboard) {
             try {
               if (navigator.clipboard?.writeText) {
-                await navigator.clipboard.writeText(response.payload);
+                await navigator.clipboard.writeText(payload);
               }
             } catch (err) {
               logger.warn('Failed to copy to clipboard on transfer:', err);
@@ -1150,7 +1162,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             action: 'TRANSFER_CHAT',
             targetPlatform: targetPlatform,
             title: filenameInput ? filenameInput.value : 'AI Conversation',
-            payload: response.payload,
+            payload,
             autoSend,
           });
           setStatus('ready', `Opening ${targetPlatform}...`);
