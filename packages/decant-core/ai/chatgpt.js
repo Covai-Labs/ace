@@ -984,18 +984,19 @@ export function linearize(mapping, includeImages, currentNodeId) {
   return messages;
 }
 
-const CODE_FENCE = /^[ \t>]*(?:[-*+] +|\d+[.)] +)?(`{3,}(?!.*`)|~{3,})/;
+const CODE_FENCE =
+  /^(?: {0,3}> ?)* {0,3}(?:[-*+] +|\d+[.)] +)?(`{3,}(?!.*`)|~{3,})/;
 const INLINE_CODE = /(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g;
 const SEARCH_LINK_PATTERNS = [
   // <Link url={turn0search0.url.uri}>label</Link>
-  /<Link\s+url=\{(?<refId>turn\d+[a-z_]+\d+)\.url\.uri\}>(?<label>.*?)<\/Link>/g,
+  /<Link\s+url=\{(?<refId>turn\d+[a-z_]+\d+)\.url\.uri\}>(?<label>.*?)<\/Link>/gs,
   // [label]({turn0search0.url.uri})
   /\[(?<label>(?:[^[\]]|\[[^[\]]*\])*)\]\(\{(?<refId>turn\d+[a-z_]+\d+)\.url\.uri\}\)/g,
 ];
 
-function replaceSearchLinks(line, pattern, citeMap) {
-  const code = [...line.matchAll(INLINE_CODE)];
-  return line.replace(pattern, (match, ...args) => {
+function replaceSearchLinks(text, pattern, citeMap) {
+  const code = [...text.matchAll(INLINE_CODE)];
+  return text.replace(pattern, (match, ...args) => {
     const { refId, label } = args.at(-1);
     const offset = args.at(-3);
     if (code.some((c) => offset >= c.index && offset < c.index + c[0].length))
@@ -1003,32 +1004,47 @@ function replaceSearchLinks(line, pattern, citeMap) {
     const url = citeMap?.[refId]?.[0]?.url
       .replaceAll("(", "%28")
       .replaceAll(")", "%29");
-    return url ? `[${label.trim()}](${url})` : label.trim();
+    const cleanLabel = label.replace(/\s+/g, " ").trim();
+    return url ? `[${cleanLabel}](${url})` : cleanLabel;
   });
 }
 
 // Turn links to web search results into Markdown links, except in code.
 function resolveSearchLinks(text, citeMap) {
+  const out = [];
+  let prose = [];
   let openFence = "";
-  return text
-    .split("\n")
-    .map((line) => {
-      const fence = line.match(CODE_FENCE)?.[1];
-      if (openFence) {
-        if (fence?.startsWith(openFence) && line.trimEnd().endsWith(fence))
-          openFence = "";
-        return line;
-      }
-      if (fence) {
-        openFence = fence;
-        return line;
-      }
-      return SEARCH_LINK_PATTERNS.reduce(
+
+  const flushProse = () => {
+    if (!prose.length) return;
+    const chunk = prose.join("\n");
+    prose = [];
+    out.push(
+      SEARCH_LINK_PATTERNS.reduce(
         (result, pattern) => replaceSearchLinks(result, pattern, citeMap),
-        line,
-      );
-    })
-    .join("\n");
+        chunk,
+      ),
+    );
+  };
+
+  for (const line of text.split("\n")) {
+    const fence = line.match(CODE_FENCE)?.[1];
+    if (openFence) {
+      if (fence?.startsWith(openFence) && line.trimEnd().endsWith(fence))
+        openFence = "";
+      out.push(line);
+      continue;
+    }
+    if (fence) {
+      flushProse();
+      openFence = fence;
+      out.push(line);
+      continue;
+    }
+    prose.push(line);
+  }
+  flushProse();
+  return out.join("\n");
 }
 
 function cleanMarkdownFromApi(text, citeMap, imageGroupMap) {

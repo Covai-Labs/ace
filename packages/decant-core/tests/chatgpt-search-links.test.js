@@ -64,3 +64,43 @@ test("ChatGPT search result links are resolved (messages shape)", () => {
     expected,
   );
 });
+
+test("ChatGPT search links resolve when labels wrap across lines", () => {
+  const wrapped = [
+    messages[0],
+    {
+      author: { role: "assistant" },
+      content: {
+        content_type: "text",
+        parts: [
+          "<Link url={turn100001search0.url.uri}>First Song\n– Example Band</Link>",
+        ],
+      },
+      metadata: { content_references: [], search_result_groups: [] },
+    },
+  ];
+  assert.equal(
+    render(linearizeMessagesArray(wrapped, false)).trim(),
+    "[First Song – Example Band](https://music.example.com/album/first-song/1?i=2)",
+  );
+});
+
+test("Indented literal fence does not hide later ChatGPT search links", () => {
+  const withIndentedFence = [
+    messages[0],
+    {
+      author: { role: "assistant" },
+      content: {
+        content_type: "text",
+        parts: [
+          "Example:\n\n    ```md\n\nLater: <Link url={turn100001search0.url.uri}>First Song</Link>",
+        ],
+      },
+      metadata: { content_references: [], search_result_groups: [] },
+    },
+  ];
+  assert.equal(
+    render(linearizeMessagesArray(withIndentedFence, false)).trim(),
+    "Example:\n\n    ```md\n\nLater: [First Song](https://music.example.com/album/first-song/1?i=2)",
+  );
+});
