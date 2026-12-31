@@ -1010,7 +1010,7 @@ function matchFenceToken(line, listIndent) {
     if (token) return token;
   }
   const listMatch = rest.match(LIST_MARKER);
-  if (listMatch) {
+  if (listMatch && listMatch[1].length <= listIndent + 3) {
     const afterMarker = rest.slice(listMatch[0].length);
     const markerSpaces = afterMarker.match(/^ */)[0].length;
     if (markerSpaces <= 3) {
@@ -1069,10 +1069,15 @@ function resolveSearchLinks(text, citeMap) {
       out.push(line);
       continue;
     }
+    if (rest.trim() === "") {
+      flushProse();
+      out.push(line);
+      continue;
+    }
     const listMatch = rest.match(LIST_MARKER);
-    if (listMatch) {
+    if (listMatch && listMatch[1].length <= listIndent + 3) {
       listIndent = listMatch[0].length;
-    } else if (rest.trim() !== "") {
+    } else {
       const leadingSpaces = rest.match(/^ */)[0].length;
       if (leadingSpaces < listIndent) listIndent = 0;
     }

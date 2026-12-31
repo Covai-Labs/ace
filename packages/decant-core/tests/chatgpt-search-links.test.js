@@ -144,3 +144,43 @@ test("Wrapped ChatGPT search link inside a multiline inline code span stays unto
     "Example: `<Link url={turn100001search0.url.uri}>First\nSong</Link>` stays.",
   );
 });
+
+test("Indented list-marker fence does not hide later ChatGPT search links", () => {
+  const indentedListFence = [
+    messages[0],
+    {
+      author: { role: "assistant" },
+      content: {
+        content_type: "text",
+        parts: [
+          "Example:\n\n    - ```md\n\nLater: <Link url={turn100001search0.url.uri}>First Song</Link>",
+        ],
+      },
+      metadata: { content_references: [], search_result_groups: [] },
+    },
+  ];
+  assert.equal(
+    render(linearizeMessagesArray(indentedListFence, false)).trim(),
+    "Example:\n\n    - ```md\n\nLater: [First Song](https://music.example.com/album/first-song/1?i=2)",
+  );
+});
+
+test("Unmatched backticks in separate paragraphs do not hide ChatGPT search links", () => {
+  const separateParagraphs = [
+    messages[0],
+    {
+      author: { role: "assistant" },
+      content: {
+        content_type: "text",
+        parts: [
+          "Stray ` backtick.\n\n<Link url={turn100001search0.url.uri}>First Song</Link>\n\nAnother ` backtick.",
+        ],
+      },
+      metadata: { content_references: [], search_result_groups: [] },
+    },
+  ];
+  assert.equal(
+    render(linearizeMessagesArray(separateParagraphs, false)).trim(),
+    "Stray ` backtick.\n\n[First Song](https://music.example.com/album/first-song/1?i=2)\n\nAnother ` backtick.",
+  );
+});
