@@ -1,3 +1,4 @@
+import { getAltShiftPrefix } from '../content/utils/shortcut-label.js';
 import { formatSelectionPrompt } from '../content/formatters/continuation.js';
 import {
   batchExportTabs,
@@ -59,11 +60,11 @@ export default defineBackground(() => {
   let lastKnownShowContextMenu;
   let lastKnownDefaultFormat = 'markdown';
 
-  function getFormatDownloadTitle(format) {
+  function getFormatDownloadTitle(format, altShift) {
     if (format === 'markdown') {
       const downloadTitle =
         chrome.i18n?.getMessage('contextMenuDownloadMarkdown') || 'Download Markdown';
-      return `${downloadTitle} (Alt+Shift+D)`;
+      return `${downloadTitle} (${altShift}D)`;
     }
     const titles = {
       text: 'Download Plain Text',
@@ -77,10 +78,10 @@ export default defineBackground(() => {
     return titles[format] || `Download ${(format || 'markdown').toUpperCase()}`;
   }
 
-  function getFormatCopyTitle(format) {
+  function getFormatCopyTitle(format, altShift) {
     if (format === 'markdown') {
       const copyTitle = chrome.i18n?.getMessage('contextMenuCopyMarkdown') || 'Copy Markdown';
-      return `${copyTitle} (Alt+Shift+C)`;
+      return `${copyTitle} (${altShift}C)`;
     }
     const titles = {
       text: 'Copy Plain Text',
@@ -91,7 +92,7 @@ export default defineBackground(() => {
       return titles[format];
     }
     const copyTitle = chrome.i18n?.getMessage('contextMenuCopyMarkdown') || 'Copy Markdown';
-    return `${copyTitle} (Alt+Shift+C)`;
+    return `${copyTitle} (${altShift}C)`;
   }
 
   async function setupContextMenus() {
@@ -130,12 +131,15 @@ export default defineBackground(() => {
       return;
     }
 
+    const altShift = await getAltShiftPrefix();
+    if (currentSeq !== setupContextMenusSeq) return;
+
     chrome.contextMenus.removeAll(() => {
       if (currentSeq !== setupContextMenusSeq) return;
 
       const parentTitle = chrome.i18n?.getMessage('contextMenuParent') || 'ACE - Export';
-      const copyTitle = getFormatCopyTitle(defaultFormat);
-      const downloadTitle = getFormatDownloadTitle(defaultFormat);
+      const copyTitle = getFormatCopyTitle(defaultFormat, altShift);
+      const downloadTitle = getFormatDownloadTitle(defaultFormat, altShift);
       const previewTitle =
         chrome.i18n?.getMessage('contextMenuOpenPreview') || 'Open in Preview Tab';
       const sendToAITitle = chrome.i18n?.getMessage('contextMenuSendToAI') || 'Send to AI';
@@ -170,7 +174,7 @@ export default defineBackground(() => {
       chrome.contextMenus.create({
         id: 'ai-exporter-open-preview',
         parentId: 'ai-exporter-root',
-        title: `${previewTitle} (Alt+Shift+P)`,
+        title: `${previewTitle} (${altShift}P)`,
         contexts: ['page', 'selection'],
         documentUrlPatterns: SUPPORTED_DOCUMENT_URL_PATTERNS,
       });
