@@ -984,18 +984,45 @@ export function linearize(mapping, includeImages, currentNodeId) {
   return messages;
 }
 
-const CODE_FENCE = /^[ \t>]*(?:[-*+] +|\d+[.)] +)?(`{3,}(?!.*`)|~{3,})/;
-const INLINE_CODE = /(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/g;
+const LIST_MARKER = /^( *)([-*+]|\d+[.)])( +)/;
+const FENCE_TOKEN = /^(`{3,}(?!.*`)|~{3,})/;
+const INLINE_CODE = /(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/gs;
 const SEARCH_LINK_PATTERNS = [
   // <Link url={turn0search0.url.uri}>label</Link>
-  /<Link\s+url=\{(?<refId>turn\d+[a-z_]+\d+)\.url\.uri\}>(?<label>.*?)<\/Link>/g,
+  /<Link\s+url=\{(?<refId>turn\d+[a-z_]+\d+)\.url\.uri\}>(?<label>.*?)<\/Link>/gs,
   // [label]({turn0search0.url.uri})
   /\[(?<label>(?:[^[\]]|\[[^[\]]*\])*)\]\(\{(?<refId>turn\d+[a-z_]+\d+)\.url\.uri\}\)/g,
 ];
 
-function replaceSearchLinks(line, pattern, citeMap) {
-  const code = [...line.matchAll(INLINE_CODE)];
-  return line.replace(pattern, (match, ...args) => {
+function stripBlockquotePrefix(line) {
+  let rest = line;
+  while (rest.startsWith(">") || /^ {1,3}>/.test(rest)) {
+    rest = rest.replace(/^ {0,3}> ?/, "");
+  }
+  return rest;
+}
+
+function matchFenceToken(line, listIndent) {
+  const rest = stripBlockquotePrefix(line);
+  const leadingSpaces = rest.match(/^ */)[0].length;
+  if (leadingSpaces <= listIndent + 3) {
+    const token = rest.slice(leadingSpaces).match(FENCE_TOKEN)?.[1];
+    if (token) return token;
+  }
+  const listMatch = rest.match(LIST_MARKER);
+  if (listMatch && listMatch[1].length <= listIndent + 3) {
+    const afterMarker = rest.slice(listMatch[0].length);
+    const markerSpaces = afterMarker.match(/^ */)[0].length;
+    if (markerSpaces <= 3) {
+      return afterMarker.slice(markerSpaces).match(FENCE_TOKEN)?.[1] ?? null;
+    }
+  }
+  return null;
+}
+
+function replaceSearchLinks(text, pattern, citeMap) {
+  const code = [...text.matchAll(INLINE_CODE)];
+  return text.replace(pattern, (match, ...args) => {
     const { refId, label } = args.at(-1);
     const offset = args.at(-3);
     if (code.some((c) => offset >= c.index && offset < c.index + c[0].length))
@@ -1003,32 +1030,61 @@ function replaceSearchLinks(line, pattern, citeMap) {
     const url = citeMap?.[refId]?.[0]?.url
       .replaceAll("(", "%28")
       .replaceAll(")", "%29");
-    return url ? `[${label.trim()}](${url})` : label.trim();
+    const cleanLabel = label.replace(/\s+/g, " ").trim();
+    return url ? `[${cleanLabel}](${url})` : cleanLabel;
   });
 }
 
 // Turn links to web search results into Markdown links, except in code.
 function resolveSearchLinks(text, citeMap) {
+  const out = [];
+  let prose = [];
   let openFence = "";
-  return text
-    .split("\n")
-    .map((line) => {
-      const fence = line.match(CODE_FENCE)?.[1];
-      if (openFence) {
-        if (fence?.startsWith(openFence) && line.trimEnd().endsWith(fence))
-          openFence = "";
-        return line;
-      }
-      if (fence) {
-        openFence = fence;
-        return line;
-      }
-      return SEARCH_LINK_PATTERNS.reduce(
+  let listIndent = 0;
+
+  const flushProse = () => {
+    if (!prose.length) return;
+    const chunk = prose.join("\n");
+    prose = [];
+    out.push(
+      SEARCH_LINK_PATTERNS.reduce(
         (result, pattern) => replaceSearchLinks(result, pattern, citeMap),
-        line,
-      );
-    })
-    .join("\n");
+        chunk,
+      ),
+    );
+  };
+
+  for (const line of text.split("\n")) {
+    const rest = stripBlockquotePrefix(line);
+    const fence = matchFenceToken(line, listIndent);
+    if (openFence) {
+      if (fence?.startsWith(openFence) && line.trimEnd().endsWith(fence))
+        openFence = "";
+      out.push(line);
+      continue;
+    }
+    if (fence) {
+      flushProse();
+      openFence = fence;
+      out.push(line);
+      continue;
+    }
+    if (rest.trim() === "") {
+      flushProse();
+      out.push(line);
+      continue;
+    }
+    const listMatch = rest.match(LIST_MARKER);
+    if (listMatch && listMatch[1].length <= listIndent + 3) {
+      listIndent = listMatch[0].length;
+    } else {
+      const leadingSpaces = rest.match(/^ */)[0].length;
+      if (leadingSpaces < listIndent) listIndent = 0;
+    }
+    prose.push(line);
+  }
+  flushProse();
+  return out.join("\n");
 }
 
 function cleanMarkdownFromApi(text, citeMap, imageGroupMap) {
