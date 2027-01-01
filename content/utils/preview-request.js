@@ -1,13 +1,36 @@
+const PREVIEW_REQUEST_TTL_MS = 24 * 60 * 60 * 1000;
+
+async function removeStaleLocalRequests(storage) {
+  const cutoff = Date.now() - PREVIEW_REQUEST_TTL_MS;
+  try {
+    const expired = Object.entries(await storage.get(null))
+      .filter(
+        ([key, data]) =>
+          key.startsWith('previewRequest:') &&
+          typeof data?.previewRequestCreatedAt === 'number' &&
+          data.previewRequestCreatedAt <= cutoff,
+      )
+      .map(([key]) => key);
+    if (expired.length) await storage.remove(expired);
+  } catch {
+    // Cleanup must not prevent a new preview.
+  }
+}
+
 // Hand each preview its own payload. Only the request ID and format enter the URL.
 export async function openPreviewRequest(tab, data) {
   const id = crypto.randomUUID();
   const key = 'previewRequest:' + id;
   const url = new URL(tab.url);
   url.searchParams.set('request', id);
-  const storage = chrome.storage.session ?? chrome.storage.local;
-  await storage.set({ [key]: data });
+  const { session, local } = globalThis.chrome.storage;
+  const storage = session ?? local;
+  if (!session) await removeStaleLocalRequests(local);
+  await storage.set({
+    [key]: session ? data : { ...data, previewRequestCreatedAt: Date.now() },
+  });
   try {
-    await chrome.tabs.create({ ...tab, url: url.href });
+    await globalThis.chrome.tabs.create({ ...tab, url: url.href });
   } catch (error) {
     await storage.remove(key);
     throw error;
@@ -16,8 +39,9 @@ export async function openPreviewRequest(tab, data) {
 
 export async function readPreviewRequest(id) {
   const key = 'previewRequest:' + id;
-  const storage = chrome.storage.session ?? chrome.storage.local;
-  const data = (await storage.get(key))[key];
+  const storage = globalThis.chrome.storage.session ?? globalThis.chrome.storage.local;
+  const entry = Object.entries(await storage.get(key)).find(([name]) => name === key);
+  const data = entry?.[1];
   if (!data) {
     const previous = window.sessionStorage.getItem(key);
     if (!previous) throw new Error('Preview unavailable. Please open it again.');

@@ -17,6 +17,7 @@ import {
 import { buildBatchAiPrompt, extractAllTabsData } from '../../content/utils/batch-exporter.js';
 import { isSafariExtension } from '../../content/utils/browser-env.js';
 import { hasPermission, requestPermission } from '../../content/utils/permissions.js';
+import { NOTE_APP_TARGETS } from '../../content/utils/uri-transfer.js';
 import {
   initTooltips,
   registerShortcutHandler,
@@ -285,12 +286,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function establishSession(targetTabId) {
-    if (typeof chrome === 'undefined' || !chrome.tabs?.connect || !targetTabId) return;
+    if (!globalThis.chrome?.tabs?.connect || !targetTabId) return;
     try {
-      const port = chrome.tabs.connect(targetTabId, { name: 'popup-tab-session' });
+      const port = globalThis.chrome.tabs.connect(targetTabId, { name: 'popup-tab-session' });
       port.onDisconnect.addListener(() => {
         // A tab can navigate between discovery and connection.
-        const error = chrome.runtime?.lastError ?? port.error;
+        const error = globalThis.chrome.runtime?.lastError ?? port.error;
         if (error) logger.debug('Popup session disconnected:', error.message);
         if (sessionPort === port) sessionPort = null;
       });
@@ -1203,14 +1204,25 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       try {
+        // Note apps get the Markdown export, not the prompt that continues the chat.
+        const isNoteApp = NOTE_APP_TARGETS.includes(targetPlatform);
         const response = await sendTabMessage({
-          action: 'GET_CONTINUATION_PAYLOAD',
+          ...(isNoteApp
+            ? {
+                action: 'COPY_CHAT',
+                format: 'markdown',
+                stripEncodedImages: true,
+                includeToc: false,
+              }
+            : { action: 'GET_CONTINUATION_PAYLOAD' }),
           includeImages: includeImagesCheckbox.checked,
           parserMode: storedSettings.parserMode || 'auto',
           articleEngine: storedSettings.articleEngine || 'auto',
         });
 
-        if (response && response.success && response.payload) {
+        const payload = isNoteApp ? response?.content : response?.payload;
+
+        if (response && response.success && payload) {
           let autoSend = true;
           let copyToClipboard = false;
           try {
@@ -1227,10 +1239,10 @@ document.addEventListener('DOMContentLoaded', async () => {
           } catch {
             // Default to auto-send
           }
-          if (copyToClipboard && response.payload) {
+          if (copyToClipboard) {
             try {
               if (navigator.clipboard?.writeText) {
-                await navigator.clipboard.writeText(response.payload);
+                await navigator.clipboard.writeText(payload);
               }
             } catch (err) {
               logger.warn('Failed to copy to clipboard on transfer:', err);
@@ -1240,7 +1252,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             action: 'TRANSFER_CHAT',
             targetPlatform: targetPlatform,
             title: filenameInput ? filenameInput.value : 'AI Conversation',
-            payload: response.payload,
+            payload,
             autoSend,
           });
           setStatus('ready', `Opening ${targetPlatform}...`);
@@ -1281,6 +1293,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     return false;
   }
+
+  function updateAppleNotesHint() {
+    document
+      .getElementById('apple-notes-hint')
+      ?.classList.toggle('hidden', continueTargetSelect?.value !== 'apple-notes');
+  }
+  continueTargetSelect?.addEventListener('change', updateAppleNotesHint);
+  updateAppleNotesHint();
 
   function showBatchProgress(processed, total) {
     if (!batchProgress) return;
