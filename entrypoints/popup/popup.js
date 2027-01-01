@@ -615,10 +615,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     let response;
     let sourceTab = null;
     try {
-      const before = await chrome.tabs.get(targetTab.id);
-      response = await chrome.tabs.sendMessage(targetTab.id, actionPayload, { frameId: 0 });
+      const before = await globalThis.chrome.tabs.get(targetTab.id);
+      response = await globalThis.chrome.tabs.sendMessage(targetTab.id, actionPayload, { frameId: 0 });
       if (response?.success) {
-        const after = await chrome.tabs.get(targetTab.id).catch(() => null);
+        const after = await globalThis.chrome.tabs.get(targetTab.id).catch(() => null);
         if (before.url === targetTab.url && after?.url === before.url) {
           sourceTab = before;
         }

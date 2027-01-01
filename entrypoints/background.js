@@ -47,6 +47,25 @@ async function isScanActive(tabId, frameId, queryId) {
   }
 }
 
+async function isFrameReachable(tabId, frameId) {
+  let timer;
+  try {
+    const response = await Promise.race([
+      globalThis.chrome.tabs.sendMessage(tabId, { action: 'PING' }, { frameId }),
+      // A slow but potentially live frame must not silently lose its conversation.
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve({ ok: true }), 1000);
+      }),
+    ]);
+    return response?.ok === true;
+  } catch (error) {
+    console.debug('[AI Exporter Background] Frame no longer reachable:', error);
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function selectScanResult(reports, incomplete) {
   const best = selectPreviewFrame(reports);
   // Wait for slow chats until the deadline, then keep any usable report.
@@ -73,7 +92,19 @@ function discoverBestFrame(tabId, { parserMode, articleEngine }) {
       clearTimeout(deadline);
       clearInterval(probeTimer);
       chrome.runtime.onMessage.removeListener(listener);
-      resolve(selectScanResult(reports, pending.size > 0));
+      const incomplete = pending.size > 0;
+      const candidates = [...reports.values()].filter((report) => report.available);
+      Promise.all(
+        candidates.map(async (report) => {
+          if (!(await isFrameReachable(tabId, report.frameId))) reports.delete(report.frameId);
+        }),
+      ).then(
+        () => resolve(selectScanResult(reports, incomplete)),
+        (error) => {
+          console.warn('[AI Exporter Background] Frame validation unavailable:', error);
+          resolve(selectScanResult(reports, incomplete));
+        },
+      );
     }
 
     function checkReports() {
