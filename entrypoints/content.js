@@ -27,7 +27,7 @@ import { JsonFormatter } from '../content/formatters/json.js';
 import { OpenWebUIFormatter } from '../content/formatters/openwebui.js';
 import { HtmlFormatter } from '../content/formatters/html.js';
 import { ImageFormatter } from '../content/formatters/image.js';
-import { ContinuationFormatter, stripEncodedImages } from '../content/formatters/continuation.js';
+import { ContinuationFormatter } from '../content/formatters/continuation.js';
 import { DocFormatter } from '../content/formatters/doc.js';
 import { TextFormatter } from '../content/formatters/text.js';
 import {
@@ -783,7 +783,7 @@ export default defineContentScript({
 
           const formatter = formatters[request.format];
           if (!formatter) {
-            sendResponse({ success: false, error: 'Invalid format' });
+            if (shouldReply) sendResponse({ success: false, error: 'Invalid format' });
             return true;
           }
 
@@ -813,11 +813,6 @@ export default defineContentScript({
                 });
               } else if (['doc', 'html'].includes(request.format)) {
                 await inlineConversationImages(conversation);
-              }
-              if (request.stripEncodedImages) {
-                conversation.messages.forEach((msg) => {
-                  msg.content = stripEncodedImages(msg.content);
-                });
               }
               logger.debug('Parsed conversation with', conversation.messages.length, 'messages');
               const formatOptions = await getExportOptions({

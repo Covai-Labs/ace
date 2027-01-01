@@ -1,4 +1,4 @@
-import { NOTE_APP_TARGETS } from '../../content/utils/uri-transfer.js';
+import { readPreviewRequest } from '../../content/utils/preview-request.js';
 import { MarkdownFormatter } from '../../content/formatters/markdown.js';
 import { TextFormatter } from '../../content/formatters/text.js';
 import { JsonFormatter } from '../../content/formatters/json.js';
@@ -1608,22 +1608,22 @@ document.addEventListener('DOMContentLoaded', async () => {
   previewFilename = null;
 
   try {
-    const data = await chrome.storage.local.get([
-      'previewConversation',
-      'previewContent',
-      'previewTitle',
-      'previewFilename',
-      'previewFormat',
-      'previewSourceTabId',
-      'previewSourceTabOrigin',
-      'previewSourceTabVerified',
-      'autoPrint',
-      'autoDownloadPng',
-      'highQualityPng',
-      'splitLongPng',
-      'includeImages',
-      'includeThinking',
-    ]);
+    const requestId = new URL(window.location.href).searchParams.get('request');
+    // Legacy previews can display content but cannot authorize a source-tab print.
+    const data =
+      requestId !== null
+        ? await readPreviewRequest(requestId)
+        : await chrome.storage.local.get([
+            'previewConversation',
+            'previewContent',
+            'previewTitle',
+            'previewFilename',
+            'previewFormat',
+            'highQualityPng',
+            'splitLongPng',
+            'includeImages',
+            'includeThinking',
+          ]);
 
     conversation = data.previewConversation || null;
     title = data.previewTitle || 'Untitled Chat';
@@ -2154,19 +2154,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           const activeConv = getActiveConversation();
           const source = activeConv?.metadata?.Source || '';
           const isArticle = source === 'Web Article' || source === 'WebArticle';
-          if (NOTE_APP_TARGETS.includes(targetPlatform)) {
-            // Note apps get the Markdown export, not the prompt that continues the chat.
-            const messages = activeConv.messages.map((msg) => ({
-              ...msg,
-              content: stripEncodedImages(msg.content),
-            }));
-            payload = markdownFormatter.format(
-              { ...activeConv, messages },
-              { ...exportOptions, includeToc: false },
-            );
-          } else {
-            payload = continuationFormatter.format(activeConv, '', { template, isArticle });
-          }
+          payload = continuationFormatter.format(activeConv, '', { template, isArticle });
         } else {
           payload = stripEncodedImages(markdownContent || activeContent);
         }

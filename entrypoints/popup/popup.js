@@ -1,3 +1,4 @@
+import { openPreviewRequest } from '../../content/utils/preview-request.js';
 import { initI18n, applyI18n, t } from '../../content/utils/i18n.js';
 import {
   normalizeMessageNumbering,
@@ -16,7 +17,6 @@ import {
 import { buildBatchAiPrompt, extractAllTabsData } from '../../content/utils/batch-exporter.js';
 import { isSafariExtension } from '../../content/utils/browser-env.js';
 import { hasPermission, requestPermission } from '../../content/utils/permissions.js';
-import { NOTE_APP_TARGETS } from '../../content/utils/uri-transfer.js';
 import {
   initTooltips,
   registerShortcutHandler,
@@ -273,7 +273,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   let sessionPort = null;
-  function establishSession(targetTabId) {
+  function closeSession() {
     if (sessionPort) {
       try {
         sessionPort.disconnect();
@@ -282,12 +282,21 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       sessionPort = null;
     }
-    if (typeof chrome !== 'undefined' && chrome.tabs?.connect && targetTabId) {
-      try {
-        sessionPort = chrome.tabs.connect(targetTabId, { name: 'popup-tab-session' });
-      } catch {
-        // Ignore
-      }
+  }
+
+  function establishSession(targetTabId) {
+    if (typeof chrome === 'undefined' || !chrome.tabs?.connect || !targetTabId) return;
+    try {
+      const port = chrome.tabs.connect(targetTabId, { name: 'popup-tab-session' });
+      port.onDisconnect.addListener(() => {
+        // A tab can navigate between discovery and connection.
+        const error = chrome.runtime?.lastError ?? port.error;
+        if (error) logger.debug('Popup session disconnected:', error.message);
+        if (sessionPort === port) sessionPort = null;
+      });
+      sessionPort = port;
+    } catch (error) {
+      logger.debug('Popup session unavailable:', error);
     }
   }
 
@@ -626,26 +635,27 @@ document.addEventListener('DOMContentLoaded', async () => {
     let response;
 
     // Only a response from the top frame may authorize print in the top-level page.
-    if (targetFrameId === null || targetFrameId === 0) {
-      ({ response, sourceTab } = await requestTopFramePreview(targetTab, actionPayload));
-    }
-
-    if (!response && typeof targetFrameId === 'number' && targetFrameId !== 0) {
+    if (Number.isInteger(targetFrameId) && targetFrameId > 0) {
+      // A broadcast could substitute another frame's conversation.
       try {
-        response = await chrome.tabs.sendMessage(targetTab.id, actionPayload, {
-          frameId: targetFrameId,
-        });
+        response = await chrome.tabs.sendMessage(
+          targetTab.id,
+          { ...actionPayload, directed: true },
+          { frameId: targetFrameId },
+        );
       } catch (err) {
         logger.debug('Selected preview frame unavailable:', err);
       }
-    }
-    if (!response || response.error === 'No parser available') {
-      sourceTab = null;
-      try {
-        response = await chrome.tabs.sendMessage(targetTab.id, actionPayload);
-      } catch (err) {
-        logger.debug('Fallback preview unavailable:', err);
-        response = undefined;
+    } else {
+      ({ response, sourceTab } = await requestTopFramePreview(targetTab, actionPayload));
+      if (!response || response.error === 'No parser available') {
+        sourceTab = null;
+        try {
+          response = await chrome.tabs.sendMessage(targetTab.id, actionPayload);
+        } catch (err) {
+          logger.debug('Fallback preview unavailable:', err);
+          response = undefined;
+        }
       }
     }
 
@@ -733,8 +743,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function checkAvailability(options = {}) {
     const currentSeq = ++availabilityCheckSeq;
     const isForce = Boolean(options.force);
-    tab = await getActiveTab();
+    closeSession();
+    const currentTab = await getActiveTab();
     if (currentSeq !== availabilityCheckSeq) return;
+    tab = currentTab;
     logger.debug('checkAvailability() starting for tab:', tab?.id, tab?.url, { isForce });
     if (!tab || !tab.id) {
       logger.warn('Tab or Tab ID invalid');
@@ -742,8 +754,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       showError();
       return;
     }
-
-    establishSession(tab.id);
 
     chatInfoEl.classList.add('hidden');
     actionsEl.classList.add('hidden');
@@ -781,6 +791,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             parserMode: storedSettings.parserMode || 'auto',
             articleEngine: options.articleEngine || storedSettings.articleEngine || 'auto',
           });
+          if (currentSeq !== availabilityCheckSeq) return;
           if (response && response.available) {
             activeTargetFrameId =
               typeof response.frameId === 'number'
@@ -795,6 +806,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         logger.debug('Response received:', response);
         if (response && response.available) {
+          establishSession(tab.id);
           logger.info(
             `Successfully connected to platform: ${response.platform} with ${response.count} messages (frameId: ${activeTargetFrameId})`,
           );
@@ -852,6 +864,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           return;
         }
       } catch (e) {
+        if (currentSeq !== availabilityCheckSeq) return;
         const isNotReady = e.message && e.message.includes('Receiving end does not exist');
         logger.debug(`Attempt ${attempt + 1} communication status:`, e.message);
         if (
@@ -976,7 +989,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         if (response && response.success) {
-          await chrome.storage.local.set({
+          const previewData = {
             previewConversation: response.conversation || null,
             previewContent: response.content,
             previewTitle: response.conversation?.title || targetTab.title || 'Untitled Chat',
@@ -988,16 +1001,19 @@ document.addEventListener('DOMContentLoaded', async () => {
             highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,
             splitLongPng: pngSplitCheckbox ? pngSplitCheckbox.checked : false,
             includeImages: includeImagesCheckbox ? includeImagesCheckbox.checked : true,
-          });
+          };
 
           const formatCode = format === 'markdown' ? 'md' : format;
           setStatus('ready', t('statusExportSuccess') || 'Export Successful!');
-          await chrome.tabs.create({
-            url:
-              chrome.runtime.getURL('preview.html') +
-              `?export_format=${encodeURIComponent(formatCode)}`,
-            active: true,
-          });
+          await openPreviewRequest(
+            {
+              url:
+                chrome.runtime.getURL('preview.html') +
+                `?export_format=${encodeURIComponent(formatCode)}`,
+              active: true,
+            },
+            previewData,
+          );
           closePopupIfNotEmbedded();
         } else {
           setStatus(
@@ -1136,7 +1152,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       if (response && response.success) {
         const customFilename = filenameInput ? filenameInput.value.trim() : '';
-        await chrome.storage.local.set({
+        const previewData = {
           previewConversation: response.conversation || null,
           previewContent: response.content,
           previewTitle: response.conversation?.title || targetTab.title || 'Untitled Chat',
@@ -1148,17 +1164,20 @@ document.addEventListener('DOMContentLoaded', async () => {
           highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,
           splitLongPng: pngSplitCheckbox ? pngSplitCheckbox.checked : false,
           includeImages: includeImagesCheckbox ? includeImagesCheckbox.checked : true,
-        });
+        };
 
         const activeFormat = formatSelect ? formatSelect.value : 'markdown';
         const formatCode = activeFormat === 'markdown' ? 'md' : activeFormat;
         setStatus('ready', t('statusOpenedInTab') || 'Opened in New Tab!');
-        await chrome.tabs.create({
-          url:
-            chrome.runtime.getURL('preview.html') +
-            `?export_format=${encodeURIComponent(formatCode)}`,
-          active: true,
-        });
+        await openPreviewRequest(
+          {
+            url:
+              chrome.runtime.getURL('preview.html') +
+              `?export_format=${encodeURIComponent(formatCode)}`,
+            active: true,
+          },
+          previewData,
+        );
         closePopupIfNotEmbedded();
       } else {
         setStatus('error', 'Preview Failed: ' + (response?.error || 'Unknown'));
@@ -1184,25 +1203,14 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       try {
-        // Note apps get the Markdown export, not the prompt that continues the chat.
-        const isNoteApp = NOTE_APP_TARGETS.includes(targetPlatform);
         const response = await sendTabMessage({
-          ...(isNoteApp
-            ? {
-                action: 'COPY_CHAT',
-                format: 'markdown',
-                stripEncodedImages: true,
-                includeToc: false,
-              }
-            : { action: 'GET_CONTINUATION_PAYLOAD' }),
+          action: 'GET_CONTINUATION_PAYLOAD',
           includeImages: includeImagesCheckbox.checked,
           parserMode: storedSettings.parserMode || 'auto',
           articleEngine: storedSettings.articleEngine || 'auto',
         });
 
-        const payload = isNoteApp ? response?.content : response?.payload;
-
-        if (response && response.success && payload) {
+        if (response && response.success && response.payload) {
           let autoSend = true;
           let copyToClipboard = false;
           try {
@@ -1219,10 +1227,10 @@ document.addEventListener('DOMContentLoaded', async () => {
           } catch {
             // Default to auto-send
           }
-          if (copyToClipboard) {
+          if (copyToClipboard && response.payload) {
             try {
               if (navigator.clipboard?.writeText) {
-                await navigator.clipboard.writeText(payload);
+                await navigator.clipboard.writeText(response.payload);
               }
             } catch (err) {
               logger.warn('Failed to copy to clipboard on transfer:', err);
@@ -1232,7 +1240,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             action: 'TRANSFER_CHAT',
             targetPlatform: targetPlatform,
             title: filenameInput ? filenameInput.value : 'AI Conversation',
-            payload,
+            payload: response.payload,
             autoSend,
           });
           setStatus('ready', `Opening ${targetPlatform}...`);
@@ -1273,14 +1281,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     return false;
   }
-
-  function updateAppleNotesHint() {
-    document
-      .getElementById('apple-notes-hint')
-      ?.classList.toggle('hidden', continueTargetSelect?.value !== 'apple-notes');
-  }
-  continueTargetSelect?.addEventListener('change', updateAppleNotesHint);
-  updateAppleNotesHint();
 
   function showBatchProgress(processed, total) {
     if (!batchProgress) return;
