@@ -208,6 +208,13 @@ export const guides: GuideMeta[] = [
     group: 'By format or workflow',
   },
   {
+    slug: 'apple-notes',
+    title: 'AI Chat to Apple Notes',
+    desc: 'Save AI chats to Apple Notes via Shortcuts',
+    category: 'format',
+    group: 'By format or workflow',
+  },
+  {
     slug: 'cross-ai-transfer',
     title: 'Cross-AI Transfer',
     desc: 'Continue chats in another AI platform',

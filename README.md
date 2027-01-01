@@ -96,7 +96,7 @@ Many exporters send your chats to their cloud servers. ACE processes and exports
 | Type                | Destinations & Apps                                                                                                                                                                                                                 | How It Works                                                                                                            |
 | :------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------- |
 | **Files**           | Markdown (`.md`), PDF, Word (`.doc`), HTML, PNG image, JSON ([Schema v1](public/schemas/export-v1.schema.json)), [Open-WebUI JSON](https://docs.openwebui.com/features/chat-conversations/data-controls/import-export/), Plain Text | Instant client-side download with intact LaTeX math (`$$...$$`), syntax highlighting & attachments                      |
-| **PKM Apps**        | [Obsidian](https://obsidian.md), [Logseq](https://logseq.com), [Bear](https://bear.app), [NotePlan](https://noteplan.co), [Drafts](https://getdrafts.com), [Apple Notes](#apple-notes)                                              | 1-click URI scheme creates a note directly in your vault with pre-populated frontmatter                                 |
+| **PKM Apps**        | [Obsidian](https://obsidian.md), [Logseq](https://logseq.com), [Bear](https://bear.app), [NotePlan](https://noteplan.co), [Drafts](https://getdrafts.com), [Apple Notes](docs/apple-notes.md)                                       | 1-click URI scheme creates a note directly in your vault with pre-populated frontmatter                                 |
 | **Smart Clipboard** | [Notion](https://notion.so), Google Docs, Apple Notes, Word, Email                                                                                                                                                                  | Dual-MIME copy places clean Markdown (`text/plain`) and rich styled HTML (`text/html`) on your clipboard simultaneously |
 
 ### Supported AI Platforms & Continuation
@@ -138,28 +138,7 @@ Gemini   ──►  [ Export + Inject ]  ──►  DeepSeek  (or any supported 
 2. **Format** — The thread is wrapped into a structured handoff prompt that preserves roles (user / assistant), turn order, and any code or math blocks.
 3. **Inject** — The formatted context is placed directly into the input field of your chosen target platform. You resume the conversation immediately — no copy-pasting, no reformatting.
 
-**Also works with PKM apps:** Send the conversation directly into **Obsidian** (via `obsidian://new`), **Logseq**, **Bear**, **NotePlan**, or **Drafts** with frontmatter metadata (`title`, `date`, `model`, `source`) pre-populated.
-
-<a id="apple-notes"></a>
-
-### Apple Notes
-
-<p align="center">
-  <img src=".github/assets/apple-notes.webp" alt="A ChatGPT conversation in Safari, the ACE popup with Apple Notes selected, and the saved note with its list and table" width="700" />
-</p>
-
-Apple Notes has no link for creating notes, so ACE sends the chat to a shortcut that you create once on your Mac:
-
-1. Open the **Shortcuts** app and create a shortcut named exactly `Save to Apple Notes`.
-2. Add the **Create Note** action from Notes. Click **Contents** and choose **Shortcut Input**.
-3. Click the arrow on the action and turn on **Interpret as Markdown**.
-4. In ACE, open **Transfer**, choose **Apple Notes** and click **Transfer**. Your browser may ask to open Shortcuts.
-
-<p align="center">
-  <img src=".github/assets/apple-notes-shortcut.webp" alt="The finished shortcut: 1. the name Save to Apple Notes, 2. Shortcut Input as the note contents, 3. Interpret as Markdown turned on" width="600" />
-</p>
-
-Headings, lists, tables, links and code keep their formatting. Images on the web become links.
+**Also works with PKM apps:** Send the conversation directly into **Obsidian** (via `obsidian://new`), **Logseq**, **Bear**, **NotePlan**, or **Drafts** with frontmatter metadata (`title`, `date`, `model`, `source`) pre-populated, or save to **[Apple Notes](docs/apple-notes.md)** via macOS Shortcuts.
 
 ---
 
