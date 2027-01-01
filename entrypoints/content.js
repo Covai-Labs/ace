@@ -27,7 +27,7 @@ import { JsonFormatter } from '../content/formatters/json.js';
 import { OpenWebUIFormatter } from '../content/formatters/openwebui.js';
 import { HtmlFormatter } from '../content/formatters/html.js';
 import { ImageFormatter } from '../content/formatters/image.js';
-import { ContinuationFormatter } from '../content/formatters/continuation.js';
+import { ContinuationFormatter, stripEncodedImages } from '../content/formatters/continuation.js';
 import { DocFormatter } from '../content/formatters/doc.js';
 import { TextFormatter } from '../content/formatters/text.js';
 import {
@@ -56,6 +56,24 @@ export default defineContentScript({
   allFrames: true,
   runAt: 'document_idle',
   main() {
+    if (typeof window !== 'undefined') {
+      const prevGuard = window.__aiExporterContentGuard;
+      if (prevGuard && typeof prevGuard.isAlive === 'function' && prevGuard.isAlive()) {
+        logger.debug('Content script already initialized in this frame; skipping duplicate init.');
+        return;
+      }
+      const prevRuntime = typeof chrome !== 'undefined' ? chrome.runtime : undefined;
+      window.__aiExporterContentGuard = {
+        isAlive() {
+          try {
+            return Boolean(prevRuntime?.id);
+          } catch {
+            return false;
+          }
+        },
+      };
+    }
+
     const isTopFrame = typeof window === 'undefined' || window.self === window.top;
     logger.debug(`Script initialized on: ${window.location.href} (isTopFrame: ${isTopFrame})`);
 
@@ -472,6 +490,11 @@ export default defineContentScript({
           `Message received: action=${request.action} on frame=${currentFrameIsTop ? 'TOP' : 'IFRAME'}`,
         );
 
+        if (request.action === 'PING') {
+          sendResponse({ ok: true });
+          return true;
+        }
+
         if (request.action === 'CLEAR_CACHE') {
           parseCache = null;
           sendResponse({ success: true });
@@ -790,6 +813,11 @@ export default defineContentScript({
                 });
               } else if (['doc', 'html'].includes(request.format)) {
                 await inlineConversationImages(conversation);
+              }
+              if (request.stripEncodedImages) {
+                conversation.messages.forEach((msg) => {
+                  msg.content = stripEncodedImages(msg.content);
+                });
               }
               logger.debug('Parsed conversation with', conversation.messages.length, 'messages');
               const formatOptions = await getExportOptions({

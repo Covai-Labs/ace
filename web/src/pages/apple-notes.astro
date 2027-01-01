@@ -1,0 +1,106 @@
+---
+import GuideLayout from '../layouts/GuideLayout.astro';
+import CtaSection from '../components/CtaSection.astro';
+import RelatedPages from '../components/RelatedPages.astro';
+import StepList from '../components/StepList.astro';
+
+const meta = {
+  slug: 'apple-notes',
+  title: 'AI Chat to Apple Notes',
+  description: 'Save AI conversations to Apple Notes on macOS using a one-time Shortcuts setup.',
+  heroTitle: 'Save AI Chats to Apple Notes',
+  heroSubtitle:
+    'Apple Notes has no link for creating notes, so ACE sends the chat to a shortcut that you create once on your Mac.',
+};
+---
+
+<GuideLayout
+  title={meta.title}
+  description={meta.description}
+  slug={meta.slug}
+  heroTitle={meta.heroTitle}
+  heroSubtitle={meta.heroSubtitle}
+  badge="macOS Shortcuts Integration"
+>
+  <section class="content-section">
+    <figure class="guide-figure">
+      <img
+        src="/images/apple-notes.webp"
+        alt="A ChatGPT conversation in Safari, the ACE popup with Apple Notes selected, and the saved note with its list and table"
+        loading="eager"
+      />
+    </figure>
+    <p>
+      Headings, lists, tables, links and code keep their formatting. Images on the web become links.
+    </p>
+  </section>
+
+  <section class="content-section">
+    <h2>One-Time Shortcuts Setup</h2>
+    <StepList
+      steps={[
+        {
+          title: 'Create the Shortcut',
+          body: 'Open the <strong>Shortcuts</strong> app and create a shortcut named exactly <code>Save to Apple Notes</code>.',
+        },
+        {
+          title: 'Add Create Note',
+          body: 'Add the <strong>Create Note</strong> action from Notes. Click <strong>Contents</strong> and choose <strong>Shortcut Input</strong>.',
+        },
+        {
+          title: 'Interpret as Markdown',
+          body: 'Click the arrow on the action and turn on <strong>Interpret as Markdown</strong>.',
+        },
+        {
+          title: 'Transfer from ACE',
+          body: 'In ACE, open <strong>Transfer</strong>, choose <strong>Apple Notes</strong> and click <strong>Transfer</strong>. Your browser may ask to open Shortcuts.',
+        },
+      ]}
+    />
+    <figure class="guide-figure">
+      <img
+        src="/images/apple-notes-shortcut.webp"
+        alt="The finished shortcut: 1. the name Save to Apple Notes, 2. Shortcut Input as the note contents, 3. Interpret as Markdown turned on"
+        loading="lazy"
+      />
+    </figure>
+  </section>
+
+  <section class="content-section">
+    <RelatedPages
+      items={[
+        {
+          title: 'AI Chat to Obsidian',
+          href: '/obsidian-export.html',
+          desc: 'Send chats directly to Obsidian and other PKM apps.',
+        },
+        {
+          title: 'Markdown Export',
+          href: '/markdown-exporter.html',
+          desc: 'Export any AI chat as a clean Markdown file.',
+        },
+        {
+          title: 'Cross-AI Transfer',
+          href: '/cross-ai-transfer.html',
+          desc: 'Continue chats in another AI platform.',
+        },
+      ]}
+    />
+  </section>
+
+  <CtaSection prompt="Save your AI conversations to Apple Notes with ACE." />
+</GuideLayout>
+
+<style>
+  .guide-figure {
+    margin: 1.5rem 0;
+    text-align: center;
+  }
+
+  .guide-figure img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 12px;
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  }
+</style>

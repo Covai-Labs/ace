@@ -96,7 +96,7 @@ Many exporters send your chats to their cloud servers. ACE processes and exports
 | Type                | Destinations & Apps                                                                                                                                                                                                                 | How It Works                                                                                                            |
 | :------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------- |
 | **Files**           | Markdown (`.md`), PDF, Word (`.doc`), HTML, PNG image, JSON ([Schema v1](public/schemas/export-v1.schema.json)), [Open-WebUI JSON](https://docs.openwebui.com/features/chat-conversations/data-controls/import-export/), Plain Text | Instant client-side download with intact LaTeX math (`$$...$$`), syntax highlighting & attachments                      |
-| **PKM Apps**        | [Obsidian](https://obsidian.md), [Logseq](https://logseq.com), [Bear](https://bear.app), [NotePlan](https://noteplan.co), [Drafts](https://getdrafts.com)                                                                           | 1-click URI scheme creates a note directly in your vault with pre-populated frontmatter                                 |
+| **PKM Apps**        | [Obsidian](https://obsidian.md), [Logseq](https://logseq.com), [Bear](https://bear.app), [NotePlan](https://noteplan.co), [Drafts](https://getdrafts.com), [Apple Notes](docs/apple-notes.md)                                       | 1-click URI scheme creates a note directly in your vault with pre-populated frontmatter                                 |
 | **Smart Clipboard** | [Notion](https://notion.so), Google Docs, Apple Notes, Word, Email                                                                                                                                                                  | Dual-MIME copy places clean Markdown (`text/plain`) and rich styled HTML (`text/html`) on your clipboard simultaneously |
 
 ### Supported AI Platforms & Continuation
@@ -138,7 +138,7 @@ Gemini   ──►  [ Export + Inject ]  ──►  DeepSeek  (or any supported 
 2. **Format** — The thread is wrapped into a structured handoff prompt that preserves roles (user / assistant), turn order, and any code or math blocks.
 3. **Inject** — The formatted context is placed directly into the input field of your chosen target platform. You resume the conversation immediately — no copy-pasting, no reformatting.
 
-**Also works with PKM apps:** Send the conversation directly into **Obsidian** (via `obsidian://new`), **Logseq**, **Bear**, **NotePlan**, or **Drafts** with frontmatter metadata (`title`, `date`, `model`, `source`) pre-populated.
+**Also works with PKM apps:** Send the conversation directly into **Obsidian** (via `obsidian://new`), **Logseq**, **Bear**, **NotePlan**, or **Drafts** with frontmatter metadata (`title`, `date`, `model`, `source`) pre-populated, or save to **[Apple Notes](docs/apple-notes.md)** via macOS Shortcuts.
 
 ---
 
@@ -195,6 +195,18 @@ _External links:_ On **install**, ACE opens a static getting-started page (`ace.
 4. Click **Load Temporary Add-on...**
 5. Select `manifest.json` inside the extracted folder.
 
+### Safari on macOS (experimental)
+
+There is no App Store version. You can build the extension and load it temporarily:
+
+1. Run `npm install` and `npm run build:safari`.
+2. In Safari, open **Settings → Advanced** and enable **Show features for web developers**.
+3. In **Settings → Developer**, click **Add Temporary Extension...** and select `.output/safari-mv3`.
+4. Enable the extension in **Settings → Extensions**.
+5. Open a chat, click the extension icon and allow access to the website, then reload the page. Transfer and batch exports also need access to the chat they open.
+
+Safari removes temporary extensions when it quits or after 24 hours. Keep the popup open while a batch export is running. The side panel and the ZIP and merged Markdown batch exports are not available, because Safari has no APIs for them.
+
 </details>
 
 <details>
@@ -222,6 +234,7 @@ npm run dev -- -b firefox   # Firefox
 # Production builds
 npm run build               # Chromium (.output/chrome-mv3)
 npm run build:firefox       # Firefox (.output/firefox-mv3)
+npm run build:safari        # Safari, experimental (.output/safari-mv3)
 ```
 
 </details>

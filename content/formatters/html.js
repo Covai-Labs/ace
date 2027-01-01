@@ -657,6 +657,14 @@ ${prismJs}
     .message-content {
       font-size: 0.95rem;
       line-height: 1.6;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    .message-content a,
+    .article-card a {
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
 
     .message-content p:first-child {
@@ -995,6 +1003,13 @@ ${DIL_STYLES}
         box-sizing: border-box !important;
         max-width: 100% !important;
         width: 100% !important;
+      }
+      .message-content,
+      .message-content a,
+      .article-card,
+      .article-card a {
+        overflow-wrap: anywhere !important;
+        word-break: break-word !important;
       }
       .message-header,
       h1, h2, h3, h4, h5, h6 {
@@ -1377,12 +1392,23 @@ function cleanLatexMath(latex) {
   return latex.replace(/\\\\([a-zA-Z]+)/g, '\\$1').replace(/\\([_\][*])/g, '$1');
 }
 
+function looksLikeLatexDisplayMath(latex) {
+  if (!latex || typeof latex !== 'string') return false;
+  const trimmed = latex.trim();
+  if (!trimmed) return false;
+  if (latex.includes('\n')) return true;
+  // Require a LaTeX command, math operator, or standalone minus sign so escaped
+  // literal prose like \[Bug\], \[source unavailable\], or \[read-only\] stays inline.
+  return /\\[a-zA-Z]+|\\[{},;:!%&$#]|[=^_+*/<>|{}~]|(?:^|\s)-\s*[\w\\(]|[\w)\]}]\s+-/.test(trimmed);
+}
+
 function inlineParse(text, mathBlockPlaceholders = null, referenceDefs = null) {
   const placeholders = [];
   let tokenCounter = 0;
 
   // 1. Extract block math $$...$$ and \[...\]
   text = text.replace(/\\\[([\s\S]+?)\\\](?!\()/g, (match, math) => {
+    if (!looksLikeLatexDisplayMath(math)) return match;
     const id = `{{MATHBLOCK${tokenCounter++}}}`;
     placeholders.push({
       id,
@@ -1756,7 +1782,9 @@ export function markdownToHtml(mdText) {
   });
 
   // 3. Convert multi-line or bracket display math \[ ... \] or \\[ ... \\] to $$ ... $$
+  // Skip escaped literal prose brackets such as \[source unavailable\] or \[Bug\].
   mdText = mdText.replace(/(?:\\{1,2}\[)([\s\S]+?)(?:\\{1,2}\])(?!\()/g, (match, math) => {
+    if (!looksLikeLatexDisplayMath(math)) return match;
     return `\n\n$$${math}$$\n\n`;
   });
 

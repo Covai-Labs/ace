@@ -5,6 +5,7 @@ import {
   normalizeMessageNumbering,
   syncNumberingControlForToc,
 } from '../../content/formatters/base.js';
+import { isSafariExtension } from '../../content/utils/browser-env.js';
 import {
   hasPermission,
   requestPermission,
@@ -405,7 +406,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   const configureShortcutsBtn = document.getElementById('configure-shortcuts-btn');
   const copyAboutAddonsBtn = document.getElementById('copy-about-addons-btn');
 
-  if (isFirefox) {
+  if (isSafariExtension()) {
+    // Safari has no shortcuts page that an extension can open
+    if (chromeShortcutsAction) chromeShortcutsAction.classList.add('hidden');
+    if (firefoxShortcutsAction) firefoxShortcutsAction.classList.add('hidden');
+  } else if (isFirefox) {
     if (chromeShortcutsAction) chromeShortcutsAction.classList.add('hidden');
     if (firefoxShortcutsAction) firefoxShortcutsAction.classList.remove('hidden');
   } else {
@@ -517,6 +522,11 @@ document.addEventListener('DOMContentLoaded', async () => {
       updatePermissionUi('downloads', permDownloadsStatus, permDownloadsToggle),
       updatePermissionUi('clipboardWrite', permClipboardStatus, permClipboardToggle),
     ]);
+  }
+
+  if (isSafariExtension()) {
+    // Safari has no downloads permission to grant
+    permDownloadsToggle?.closest('.permission-row')?.remove();
   }
 
   if (permDownloadsToggle) {

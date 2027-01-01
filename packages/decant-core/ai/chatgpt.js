@@ -451,6 +451,25 @@ function cleanApiPartText(partText) {
   ).trim();
 }
 
+// Web search results of the whole conversation, keyed by the id that links such
+// as <Link url={turn0search0.url.uri}> use. These links have no
+// content_references entry, and their results can sit in a skipped message.
+function collectSearchResults(apiMessages) {
+  const results = {};
+  for (const msg of apiMessages) {
+    for (const group of msg?.metadata?.search_result_groups ?? []) {
+      for (const entry of group?.entries ?? []) {
+        const ref = entry?.ref_id;
+        if (!ref || !entry.url) continue;
+        results[`turn${ref.turn_index}${ref.ref_type}${ref.ref_index}`] = [
+          entry,
+        ];
+      }
+    }
+  }
+  return results;
+}
+
 // Linearize the newer backend-api conversation shape, which returns a
 // `messages` array instead of a `mapping` tree. Output segments match the
 // mapping-based linearize() format ({ type: "text" | "thought" | "image" })
@@ -458,6 +477,7 @@ function cleanApiPartText(partText) {
 export function linearizeMessagesArray(apiMessages, includeImages) {
   const messages = [];
   if (!Array.isArray(apiMessages)) return messages;
+  const searchResults = collectSearchResults(apiMessages);
 
   const pushOrMerge = (entry, isThoughtMsg) => {
     if (
@@ -646,7 +666,7 @@ export function linearizeMessagesArray(apiMessages, includeImages) {
       ? new Date(msg.create_time * 1000).toLocaleString()
       : null;
     // Citation / image-group references, mirroring the mapping path.
-    const citeMap = {};
+    const citeMap = { ...searchResults };
     const imageGroupMap = {};
     for (const ref of msg?.metadata?.content_references ?? []) {
       if (ref.matched_text) {
@@ -723,6 +743,9 @@ export function linearize(mapping, includeImages, currentNodeId) {
   }
 
   const messages = [];
+  const searchResults = collectSearchResults(
+    Object.values(mapping).map((node) => node?.message),
+  );
 
   for (const node of path) {
     const msg = node.message;
@@ -914,7 +937,7 @@ export function linearize(mapping, includeImages, currentNodeId) {
         : null;
 
       if (segments.length) {
-        const citeMap = {};
+        const citeMap = { ...searchResults };
         const imageGroupMap = {};
         for (const ref of msg?.metadata?.content_references ?? []) {
           if (ref.matched_text) {
@@ -959,6 +982,109 @@ export function linearize(mapping, includeImages, currentNodeId) {
   }
 
   return messages;
+}
+
+const LIST_MARKER = /^( *)([-*+]|\d+[.)])( +)/;
+const FENCE_TOKEN = /^(`{3,}(?!.*`)|~{3,})/;
+const INLINE_CODE = /(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/gs;
+const SEARCH_LINK_PATTERNS = [
+  // <Link url={turn0search0.url.uri}>label</Link>
+  /<Link\s+url=\{(?<refId>turn\d+[a-z_]+\d+)\.url\.uri\}>(?<label>.*?)<\/Link>/gs,
+  // [label]({turn0search0.url.uri})
+  /\[(?<label>(?:[^[\]]|\[[^[\]]*\])*)\]\(\{(?<refId>turn\d+[a-z_]+\d+)\.url\.uri\}\)/g,
+];
+
+function stripBlockquotePrefix(line) {
+  let rest = line;
+  while (rest.startsWith(">") || /^ {1,3}>/.test(rest)) {
+    rest = rest.replace(/^ {0,3}> ?/, "");
+  }
+  return rest;
+}
+
+function matchFenceToken(line, listIndent) {
+  const rest = stripBlockquotePrefix(line);
+  const leadingSpaces = rest.match(/^ */)[0].length;
+  if (leadingSpaces <= listIndent + 3) {
+    const token = rest.slice(leadingSpaces).match(FENCE_TOKEN)?.[1];
+    if (token) return token;
+  }
+  const listMatch = rest.match(LIST_MARKER);
+  if (listMatch && listMatch[1].length <= listIndent + 3) {
+    const afterMarker = rest.slice(listMatch[0].length);
+    const markerSpaces = afterMarker.match(/^ */)[0].length;
+    if (markerSpaces <= 3) {
+      return afterMarker.slice(markerSpaces).match(FENCE_TOKEN)?.[1] ?? null;
+    }
+  }
+  return null;
+}
+
+function replaceSearchLinks(text, pattern, citeMap) {
+  const code = [...text.matchAll(INLINE_CODE)];
+  return text.replace(pattern, (match, ...args) => {
+    const { refId, label } = args.at(-1);
+    const offset = args.at(-3);
+    if (code.some((c) => offset >= c.index && offset < c.index + c[0].length))
+      return match;
+    const url = citeMap?.[refId]?.[0]?.url
+      .replaceAll("(", "%28")
+      .replaceAll(")", "%29");
+    const cleanLabel = label.replace(/\s+/g, " ").trim();
+    return url ? `[${cleanLabel}](${url})` : cleanLabel;
+  });
+}
+
+// Turn links to web search results into Markdown links, except in code.
+function resolveSearchLinks(text, citeMap) {
+  const out = [];
+  let prose = [];
+  let openFence = "";
+  let listIndent = 0;
+
+  const flushProse = () => {
+    if (!prose.length) return;
+    const chunk = prose.join("\n");
+    prose = [];
+    out.push(
+      SEARCH_LINK_PATTERNS.reduce(
+        (result, pattern) => replaceSearchLinks(result, pattern, citeMap),
+        chunk,
+      ),
+    );
+  };
+
+  for (const line of text.split("\n")) {
+    const rest = stripBlockquotePrefix(line);
+    const fence = matchFenceToken(line, listIndent);
+    if (openFence) {
+      if (fence?.startsWith(openFence) && line.trimEnd().endsWith(fence))
+        openFence = "";
+      out.push(line);
+      continue;
+    }
+    if (fence) {
+      flushProse();
+      openFence = fence;
+      out.push(line);
+      continue;
+    }
+    if (rest.trim() === "") {
+      flushProse();
+      out.push(line);
+      continue;
+    }
+    const listMatch = rest.match(LIST_MARKER);
+    if (listMatch && listMatch[1].length <= listIndent + 3) {
+      listIndent = listMatch[0].length;
+    } else {
+      const leadingSpaces = rest.match(/^ */)[0].length;
+      if (leadingSpaces < listIndent) listIndent = 0;
+    }
+    prose.push(line);
+  }
+  flushProse();
+  return out.join("\n");
 }
 
 function cleanMarkdownFromApi(text, citeMap, imageGroupMap) {
@@ -1041,6 +1167,9 @@ function cleanMarkdownFromApi(text, citeMap, imageGroupMap) {
       return ` (${formatted.join(", ")})`;
     },
   );
+
+  // 5. Resolve links to web search results
+  text = resolveSearchLinks(text, citeMap);
 
   text = normalizeLatexMath(text);
 

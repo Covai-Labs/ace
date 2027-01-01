@@ -1,6 +1,6 @@
 {
   "name": "ai-chat-exporter",
-  "version": "1.31.0",
+  "version": "1.33.0",
   "license": "AGPL-3.0-only",
   "type": "module",
   "workspaces": [
@@ -14,9 +14,11 @@
     "build": "wxt build",
     "build:edge": "wxt build -b edge",
     "build:firefox": "wxt build -b firefox",
+    "build:safari": "wxt build -b safari",
     "zip": "wxt zip",
     "zip:edge": "wxt zip -b edge",
     "zip:firefox": "wxt zip -b firefox",
+    "zip:safari": "wxt zip -b safari",
     "postinstall": "wxt prepare",
     "prepare": "node scripts/setup-hooks.js",
     "test": "node --test tests/*.test.* && npm test --workspace=packages/decant-core",

@@ -1,9 +1,13 @@
+import { isSafariExtension } from './browser-env.js';
+
 /**
  * Rotating tips displayed in the popup (and embedded side panel).
+ * Tips with `safari: false` describe features that Safari does not support.
  */
 export const POPUP_TIPS = [
   {
     id: 'side-panel',
+    safari: false,
     text: 'For long exports, the Side Panel stays open even when you click elsewhere on the page. Close it anytime when you are done.',
   },
   {
@@ -40,6 +44,7 @@ export const POPUP_TIPS = [
   },
   {
     id: 'batch',
+    safari: false,
     text: 'Have several AI chat tabs open? Use the Batch tab to export them all at once as a ZIP archive or merged Markdown.',
   },
 ];
@@ -124,7 +129,8 @@ export async function pickNextPopupTip(storage, { shouldPersist } = {}) {
     }
   }
 
-  const index = getNextTipIndex(previousIndex, POPUP_TIPS.length);
+  const tips = isSafariExtension() ? POPUP_TIPS.filter((tip) => tip.safari !== false) : POPUP_TIPS;
+  const index = getNextTipIndex(previousIndex, tips.length);
   const canPersist = typeof shouldPersist === 'function' ? shouldPersist() : true;
 
   if (canPersist && storage && typeof storage.set === 'function') {
@@ -135,5 +141,5 @@ export async function pickNextPopupTip(storage, { shouldPersist } = {}) {
     }
   }
 
-  return { index, tip: POPUP_TIPS[index] };
+  return { index, tip: tips[index] };
 }

@@ -1,10 +1,11 @@
+import { getAltShiftPrefix } from '../content/utils/shortcut-label.js';
 import { formatSelectionPrompt } from '../content/formatters/continuation.js';
 import {
   batchExportTabs,
   extractAllTabsData,
   buildBatchAiPrompt,
 } from '../content/utils/batch-exporter.js';
-import { buildAppUri } from '../content/utils/uri-transfer.js';
+import { buildAppUri, NOTE_APP_TARGETS } from '../content/utils/uri-transfer.js';
 
 async function getPreviewSettings() {
   try {
@@ -201,11 +202,11 @@ export default defineBackground(() => {
   let lastKnownShowContextMenu;
   let lastKnownDefaultFormat = 'markdown';
 
-  function getFormatDownloadTitle(format) {
+  function getFormatDownloadTitle(format, altShift) {
     if (format === 'markdown') {
       const downloadTitle =
         chrome.i18n?.getMessage('contextMenuDownloadMarkdown') || 'Download Markdown';
-      return `${downloadTitle} (Alt+Shift+D)`;
+      return `${downloadTitle} (${altShift}D)`;
     }
     const titles = {
       text: 'Download Plain Text',
@@ -219,10 +220,10 @@ export default defineBackground(() => {
     return titles[format] || `Download ${(format || 'markdown').toUpperCase()}`;
   }
 
-  function getFormatCopyTitle(format) {
+  function getFormatCopyTitle(format, altShift) {
     if (format === 'markdown') {
       const copyTitle = chrome.i18n?.getMessage('contextMenuCopyMarkdown') || 'Copy Markdown';
-      return `${copyTitle} (Alt+Shift+C)`;
+      return `${copyTitle} (${altShift}C)`;
     }
     const titles = {
       text: 'Copy Plain Text',
@@ -233,7 +234,7 @@ export default defineBackground(() => {
       return titles[format];
     }
     const copyTitle = chrome.i18n?.getMessage('contextMenuCopyMarkdown') || 'Copy Markdown';
-    return `${copyTitle} (Alt+Shift+C)`;
+    return `${copyTitle} (${altShift}C)`;
   }
 
   async function setupContextMenus() {
@@ -272,12 +273,15 @@ export default defineBackground(() => {
       return;
     }
 
+    const altShift = await getAltShiftPrefix();
+    if (currentSeq !== setupContextMenusSeq) return;
+
     chrome.contextMenus.removeAll(() => {
       if (currentSeq !== setupContextMenusSeq) return;
 
       const parentTitle = chrome.i18n?.getMessage('contextMenuParent') || 'ACE - Export';
-      const copyTitle = getFormatCopyTitle(defaultFormat);
-      const downloadTitle = getFormatDownloadTitle(defaultFormat);
+      const copyTitle = getFormatCopyTitle(defaultFormat, altShift);
+      const downloadTitle = getFormatDownloadTitle(defaultFormat, altShift);
       const previewTitle =
         chrome.i18n?.getMessage('contextMenuOpenPreview') || 'Open in Preview Tab';
       const sendToAITitle = chrome.i18n?.getMessage('contextMenuSendToAI') || 'Send to AI';
@@ -312,7 +316,7 @@ export default defineBackground(() => {
       chrome.contextMenus.create({
         id: 'ai-exporter-open-preview',
         parentId: 'ai-exporter-root',
-        title: `${previewTitle} (Alt+Shift+P)`,
+        title: `${previewTitle} (${altShift}P)`,
         contexts: ['page', 'selection'],
         documentUrlPatterns: SUPPORTED_DOCUMENT_URL_PATTERNS,
       });
@@ -377,20 +381,33 @@ export default defineBackground(() => {
       await syncSidePanelBehavior();
       await setupContextMenus();
 
-      // Inject content script into existing tabs on install/reload
+      // Inject content script into existing tabs on install/reload (skip if already active)
       if (typeof chrome !== 'undefined' && chrome.scripting?.executeScript && chrome.tabs?.query) {
         try {
           const tabs = await chrome.tabs.query({ url: ['http://*/*', 'https://*/*'] });
-          for (const t of tabs) {
-            if (t.id) {
-              chrome.scripting
+          await Promise.allSettled(
+            tabs.map(async (t) => {
+              if (!t.id) return;
+              if (typeof chrome.tabs.sendMessage === 'function') {
+                try {
+                  const pong = await chrome.tabs.sendMessage(
+                    t.id,
+                    { action: 'PING' },
+                    { frameId: 0 },
+                  );
+                  if (pong?.ok) return;
+                } catch {
+                  // Content script is not active in the top frame yet — inject below.
+                }
+              }
+              await chrome.scripting
                 .executeScript({
                   target: { tabId: t.id },
                   files: ['content-scripts/content.js'],
                 })
                 .catch(() => {});
-            }
-          }
+            }),
+          );
         } catch (e) {
           console.warn('[AI Exporter Background] Failed to inject content script on install:', e);
         }
@@ -407,8 +424,7 @@ export default defineBackground(() => {
   }
 
   async function performTransfer(target, payload = '', title = 'AI Conversation', autoSend = true) {
-    const uriAppTargets = ['obsidian', 'logseq', 'bear', 'noteplan', 'drafts'];
-    if (uriAppTargets.includes(target)) {
+    if (NOTE_APP_TARGETS.includes(target)) {
       const syncData = await chrome.storage.sync.get('obsidianVaultName');
       const vault = syncData?.obsidianVaultName || '';
       const appUri = buildAppUri(target, { title, content: payload, vault });
@@ -706,9 +722,8 @@ export default defineBackground(() => {
               const autoSend = syncData?.transferAutoSend !== false;
 
               const prompt = buildBatchAiPrompt(results, customPrompt);
-              const noteAppTargets = ['obsidian', 'logseq', 'bear', 'noteplan', 'drafts'];
               const effectiveTarget =
-                targetAi && !noteAppTargets.includes(targetAi) ? targetAi : 'chatgpt';
+                targetAi && !NOTE_APP_TARGETS.includes(targetAi) ? targetAi : 'chatgpt';
               const transferRes = await performTransfer(
                 effectiveTarget,
                 prompt,

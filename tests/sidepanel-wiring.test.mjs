@@ -84,3 +84,18 @@ test('sidepanel header contains close button and sidepanel.js handles closing th
   assert.match(sidepanelJs, /getElementById\(['"]sp-close-btn['"]\)/);
   assert.match(sidepanelJs, /browser\.sidebarAction\.close/);
 });
+
+test('safari manifest excludes side-panel and Firefox-only fields when built', () => {
+  const safariManifestPath = '.output/safari-mv3/manifest.json';
+  if (!fs.existsSync(safariManifestPath)) {
+    return;
+  }
+  const manifest = JSON.parse(fs.readFileSync(safariManifestPath, 'utf8'));
+  assert.equal(manifest.side_panel, undefined);
+  assert.equal(manifest.sidebar_action, undefined);
+  assert.equal(manifest.browser_specific_settings?.gecko, undefined);
+  assert.equal(manifest.browser_specific_settings?.gecko_android, undefined);
+  assert.ok(!manifest.permissions?.includes('sidePanel'));
+  assert.ok(!manifest.optional_permissions?.includes('downloads'));
+  assert.equal(manifest.commands?.open_sidepanel, undefined);
+});

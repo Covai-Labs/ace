@@ -1,3 +1,4 @@
+import { NOTE_APP_TARGETS } from '../../content/utils/uri-transfer.js';
 import { MarkdownFormatter } from '../../content/formatters/markdown.js';
 import { TextFormatter } from '../../content/formatters/text.js';
 import { JsonFormatter } from '../../content/formatters/json.js';
@@ -1811,6 +1812,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         includeToc: initialIncludeToc,
       });
       jsonContent = jsonFormatter.format(initialConv, exportOptions);
+      openwebuiContent = openwebuiFormatter.format(initialConv, exportOptions);
       docContent = docFormatter.format(initialConv, {
         ...exportOptions,
         includeToc: initialIncludeToc,
@@ -1821,6 +1823,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       markdownContent = fallbackContent;
       textContent = fallbackContent;
       jsonContent = fallbackContent;
+      openwebuiContent = fallbackContent;
       docContent = sanitizeHtml(fallbackContent);
     }
 
@@ -1829,6 +1832,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     let initialTab = 'html-render';
     if (initialFormat === 'json') {
       initialTab = 'json';
+    } else if (initialFormat === 'openwebui') {
+      initialTab = 'openwebui';
     } else if (initialFormat === 'markdown') {
       initialTab = 'markdown';
     } else if (initialFormat === 'text' || initialFormat === 'txt') {
@@ -2149,7 +2154,19 @@ document.addEventListener('DOMContentLoaded', async () => {
           const activeConv = getActiveConversation();
           const source = activeConv?.metadata?.Source || '';
           const isArticle = source === 'Web Article' || source === 'WebArticle';
-          payload = continuationFormatter.format(activeConv, '', { template, isArticle });
+          if (NOTE_APP_TARGETS.includes(targetPlatform)) {
+            // Note apps get the Markdown export, not the prompt that continues the chat.
+            const messages = activeConv.messages.map((msg) => ({
+              ...msg,
+              content: stripEncodedImages(msg.content),
+            }));
+            payload = markdownFormatter.format(
+              { ...activeConv, messages },
+              { ...exportOptions, includeToc: false },
+            );
+          } else {
+            payload = continuationFormatter.format(activeConv, '', { template, isArticle });
+          }
         } else {
           payload = stripEncodedImages(markdownContent || activeContent);
         }
