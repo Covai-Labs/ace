@@ -46,3 +46,14 @@ Apple Notes has no link for creating notes, so ACE uses a one-time macOS Shortcu
 
 - **Repo guide:** [docs/apple-notes.md](apple-notes.md)
 - **Web guide:** [ace.covai.org/apple-notes.html](https://ace.covai.org/apple-notes.html)
+
+---
+
+## Troubleshooting & Quirks
+
+- **Desktop app required:** The target app must be installed and registered to handle its URI scheme (for example, `obsidian://` or `bear://`).
+- **Browser confirmation prompts:** Chromium and Firefox may ask to confirm opening the external app the first time.
+- **Very long conversations:** Operating systems and browsers enforce URL length limits on custom URI schemes. If a long chat is truncated or fails to open, try exporting to Markdown or using clipboard transfer instead.
+- **Platform availability:** Some apps (such as Bear and Apple Notes Shortcuts) are Apple-platform specific.
+
+Running into trouble or a browser/OS quirk? [Open an issue on GitHub](https://github.com/Covai-Labs/ace/issues) with your OS, browser, and target app.
