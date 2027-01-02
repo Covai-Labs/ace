@@ -1,6 +1,5 @@
 import html2canvas from 'html2canvas';
 import JSZip from 'jszip';
-import renderMathInElement from 'katex/dist/contrib/auto-render.mjs';
 import {
   ExportFormatter,
   getMessageNumbers,
@@ -656,7 +655,10 @@ export class ImageFormatter extends ExportFormatter {
       );
     }
 
+    // KaTeX cannot render in quirks mode. Keep the original math text there.
+    if (typeof document !== 'undefined' && document.compatMode === 'BackCompat') return;
     try {
+      const { default: renderMathInElement } = await import('katex/dist/contrib/auto-render.mjs');
       if (typeof renderMathInElement === 'function') {
         // Render the math spans emitted by markdownToHtml. Bare dollars are not
         // used as delimiters, so currency such as "$15 hasta $200+" stays text.

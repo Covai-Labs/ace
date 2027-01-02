@@ -1,3 +1,4 @@
+import { openPreviewRequest } from '../content/utils/preview-request.js';
 import { getAltShiftPrefix } from '../content/utils/shortcut-label.js';
 import { formatSelectionPrompt } from '../content/formatters/continuation.js';
 import {
@@ -7,7 +8,256 @@ import {
 } from '../content/utils/batch-exporter.js';
 import { buildAppUri, NOTE_APP_TARGETS } from '../content/utils/uri-transfer.js';
 
+async function getPreviewSettings() {
+  try {
+    return await chrome.storage.sync.get(['parserMode', 'articleEngine']);
+  } catch {
+    // Storage may be unavailable or reject the request. Use parser defaults.
+    return {};
+  }
+}
+
+function scoreFrameReport(report) {
+  return (report.count || 0) * 10 + (report.isTopFrame ? 5 : 0);
+}
+
+function selectPreviewFrame(reports) {
+  const available = [...reports.values()].filter((report) => report.available);
+  const chats = available.filter((report) => report.isDedicatedAi && report.count > 0);
+  const candidates = chats.length ? chats : available;
+  candidates.sort((a, b) => scoreFrameReport(b) - scoreFrameReport(a));
+  return candidates[0] || null;
+}
+
+// ChatGPT can wait 60 seconds for its helper. Probe only outstanding scans.
+const FRAME_SCAN_LIMIT_MS = 70_000;
+const FRAME_PROBE_MS = 5_000;
+
+async function isScanActive(tabId, frameId, queryId) {
+  try {
+    const response = await chrome.tabs.sendMessage(
+      tabId,
+      { action: 'FRAME_SCAN_STATUS', queryId },
+      { frameId },
+    );
+    return response?.active === true;
+  } catch {
+    // A removed frame has no receiver. A new document has no matching scan.
+    return false;
+  }
+}
+
+async function isFrameReachable(tabId, frameId) {
+  let timer;
+  try {
+    const response = await Promise.race([
+      globalThis.chrome.tabs.sendMessage(tabId, { action: 'PING' }, { frameId }),
+      // A slow but potentially live frame must not silently lose its conversation.
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve({ ok: true }), 1000);
+      }),
+    ]);
+    return response?.ok === true;
+  } catch (error) {
+    console.debug('[AI Exporter Background] Frame no longer reachable:', error);
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function selectScanResult(reports, incomplete) {
+  const best = selectPreviewFrame(reports);
+  // Wait for slow chats until the deadline, then keep any usable report.
+  if (incomplete && !best) return { incomplete: true };
+  return best;
+}
+
+function discoverBestFrame(tabId, { parserMode, articleEngine }) {
+  return new Promise((resolve) => {
+    const reports = new Map();
+    const pending = new Set();
+    const completed = new Set();
+    const probing = new Set();
+    const queryId = crypto.randomUUID();
+    let registrationComplete = false;
+    let allowArticle = false;
+    let finished = false;
+
+    function finish() {
+      if (finished) return;
+      finished = true;
+      clearTimeout(registrationTimer);
+      clearTimeout(articleTimer);
+      clearTimeout(deadline);
+      clearInterval(probeTimer);
+      chrome.runtime.onMessage.removeListener(listener);
+      const incomplete = pending.size > 0;
+      const candidates = [...reports.values()].filter((report) => report.available);
+      Promise.all(
+        candidates.map(async (report) => {
+          if (!(await isFrameReachable(tabId, report.frameId))) reports.delete(report.frameId);
+        }),
+      ).then(
+        () => resolve(selectScanResult(reports, incomplete)),
+        (error) => {
+          console.warn('[AI Exporter Background] Frame validation unavailable:', error);
+          resolve(selectScanResult(reports, incomplete));
+        },
+      );
+    }
+
+    function checkReports() {
+      if (!registrationComplete || !completed.has(0) || pending.size) return;
+      if (allowArticle || selectPreviewFrame(reports)?.isDedicatedAi) finish();
+    }
+
+    async function probe(frameId) {
+      if (probing.has(frameId)) return;
+      probing.add(frameId);
+      const active = await isScanActive(tabId, frameId, queryId);
+      probing.delete(frameId);
+      // A final report can arrive while the status request is in flight.
+      if (finished || active || !pending.has(frameId)) return;
+      pending.delete(frameId);
+      completed.add(frameId);
+      checkReports();
+    }
+
+    function checkPendingFrames() {
+      if (!pending.size) {
+        // Retain the short fallback for pages without a discovery responder.
+        finish();
+        return;
+      }
+      for (const frameId of pending) void probe(frameId);
+    }
+
+    function listener(msg, sender, sendResponse) {
+      if (
+        msg?.queryId !== queryId ||
+        sender.tab?.id !== tabId ||
+        !Number.isInteger(sender.frameId)
+      ) {
+        return;
+      }
+      const { frameId } = sender;
+      if (msg.action === 'FRAME_SCAN_START' && !completed.has(frameId)) {
+        pending.add(frameId);
+        sendResponse({ acknowledged: true });
+      } else if (msg.action === 'FRAME_REPORT') {
+        pending.delete(frameId);
+        completed.add(frameId);
+        sendResponse({ acknowledged: true });
+        if (msg.data) reports.set(frameId, { ...msg.data, frameId, isTopFrame: frameId === 0 });
+        checkReports();
+      }
+    }
+
+    // Allow frames to register before choosing a result. Parsing may take much longer.
+    const registrationTimer = setTimeout(() => {
+      registrationComplete = true;
+      checkReports();
+    }, 350);
+    const articleTimer = setTimeout(() => {
+      allowArticle = true;
+      checkReports();
+    }, 1500);
+    const probeTimer = setInterval(checkPendingFrames, FRAME_PROBE_MS);
+    const deadline = setTimeout(finish, FRAME_SCAN_LIMIT_MS);
+    chrome.runtime.onMessage.addListener(listener);
+    chrome.tabs
+      .sendMessage(tabId, {
+        action: 'DISCOVER_FRAMES',
+        queryId,
+        trackPending: true,
+        force: false,
+        parserMode: parserMode || 'auto',
+        articleEngine: articleEngine || 'auto',
+      })
+      .catch(() => {
+        // A frame may still send a report even if the acknowledgement channel closes.
+      });
+  });
+}
+
+function registerPreviewRequestCleanup() {
+  const api = globalThis.chrome;
+  const storage = api?.storage?.session;
+  const tabs = api?.tabs;
+  if (!storage || !tabs?.onCreated || !tabs.onUpdated || !tabs.onRemoved) return;
+
+  const preview = new URL(api.runtime.getURL('preview.html'));
+  const requestPrefix = 'previewRequest:';
+  const tabPrefix = 'previewRequestTab:';
+  const isRequestId = (id) =>
+    typeof id === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
+  function getRequestId(url) {
+    if (typeof url !== 'string') return null;
+    try {
+      const candidate = new URL(url);
+      if (
+        candidate.protocol !== preview.protocol ||
+        candidate.host !== preview.host ||
+        candidate.pathname !== preview.pathname
+      ) {
+        return null;
+      }
+      const id = candidate.searchParams.get('request');
+      return isRequestId(id) ? id : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function removeTabRequest(tabId) {
+    const index = tabPrefix + tabId;
+    try {
+      const records = await storage.get(index);
+      const id = Object.entries(records).find(([key]) => key === index)?.[1];
+      if (!isRequestId(id)) return;
+      // A duplicated preview may still need the same request for reload.
+      const openTabs = await tabs.query({});
+      const stillOpen = openTabs.some(
+        (tab) =>
+          tab.id !== tabId &&
+          (getRequestId(tab.url) === id || getRequestId(tab.pendingUrl) === id),
+      );
+      await storage.remove(stillOpen ? index : [index, requestPrefix + id]);
+    } catch (error) {
+      console.warn('[AI Exporter Background] Preview tab cleanup unavailable:', error);
+    }
+  }
+
+  async function trackTab(tabId, url) {
+    const id = getRequestId(url);
+    if (!Number.isInteger(tabId) || !id) return;
+    try {
+      await storage.set({ [tabPrefix + tabId]: id });
+      // A tab may close before its asynchronous index write completes.
+      const openTabs = await tabs.query({});
+      if (!openTabs.some((tab) => tab.id === tabId)) await removeTabRequest(tabId);
+    } catch (error) {
+      console.warn('[AI Exporter Background] Preview tab tracking unavailable:', error);
+    }
+  }
+
+  tabs.onCreated.addListener((tab) => {
+    void trackTab(tab.id, tab.pendingUrl || tab.url);
+  });
+  tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    const url = changeInfo.url || (changeInfo.status === 'complete' ? tab.url : null);
+    if (url) void trackTab(tabId, url);
+  });
+  tabs.onRemoved.addListener((tabId) => {
+    void removeTabRequest(tabId);
+  });
+}
+
 export default defineBackground(() => {
+  registerPreviewRequestCleanup();
   const extVersion =
     typeof chrome !== 'undefined' && chrome.runtime?.getManifest
       ? chrome.runtime.getManifest()?.version || '1.12.1'
@@ -673,6 +923,102 @@ export default defineBackground(() => {
     }
   }
 
+  async function requestTopFramePreview(tab, payload) {
+    let response;
+    let sourceOrigin = null;
+    try {
+      const before = await chrome.tabs.get(tab.id);
+      response = await chrome.tabs.sendMessage(tab.id, payload, { frameId: 0 });
+      if (response?.success) {
+        const after = await chrome.tabs.get(tab.id).catch(() => null);
+        if (
+          before.url === tab.url &&
+          after?.url === before.url &&
+          /^https?:\/\//i.test(before.url)
+        ) {
+          sourceOrigin = new URL(before.url).origin;
+        }
+      }
+    } catch (err) {
+      console.warn('[AI Exporter Background] Top-frame preview unavailable:', err);
+    }
+    return { response, sourceOrigin };
+  }
+
+  async function requestFramePreview(tabId, payload, frameId) {
+    try {
+      if (Number.isInteger(frameId)) {
+        return await chrome.tabs.sendMessage(tabId, { ...payload, directed: true }, { frameId });
+      }
+      return await chrome.tabs.sendMessage(tabId, payload);
+    } catch (err) {
+      console.warn('[AI Exporter Background] Preview unavailable:', err);
+      return undefined;
+    }
+  }
+
+  async function requestPreview(tab, payload) {
+    let response;
+    let sourceOrigin = null;
+    const bestFrame = await discoverBestFrame(tab.id, payload);
+    if (bestFrame?.incomplete) {
+      response = { success: false, error: 'Frame discovery timed out' };
+    } else if (!bestFrame || bestFrame.frameId === 0) {
+      ({ response, sourceOrigin } = await requestTopFramePreview(tab, payload));
+    } else {
+      response = await requestFramePreview(tab.id, payload, bestFrame.frameId);
+    }
+
+    // Do not replace a known subframe conversation with the wrapper page's article.
+    if ((!bestFrame || bestFrame.frameId === 0) && !response?.success) {
+      sourceOrigin = null;
+      response = await requestFramePreview(tab.id, payload);
+    }
+
+    return {
+      response,
+      previewSourceTabId: sourceOrigin && Number.isInteger(tab.id) ? tab.id : null,
+      previewSourceTabOrigin: sourceOrigin,
+      previewSourceTabVerified: Boolean(sourceOrigin && Number.isInteger(tab.id)),
+    };
+  }
+
+  async function openCommandPreview(tab, previewPath, format, preview) {
+    const { response, previewSourceTabId, previewSourceTabOrigin, previewSourceTabVerified } =
+      preview;
+    if (response && response.success) {
+      await openPreviewRequest(
+        { url: chrome.runtime.getURL(previewPath) },
+        {
+          previewConversation: response.conversation || null,
+          previewContent: response.content,
+          previewTitle: tab.title || 'AI Conversation',
+          previewFormat: format,
+          previewFilename: null,
+          previewSourceTabId,
+          previewSourceTabOrigin,
+          previewSourceTabVerified,
+          autoPrint: format === 'pdf',
+          autoDownloadPng: format === 'png',
+        },
+      );
+    } else {
+      try {
+        await chrome.tabs.sendMessage(
+          tab.id,
+          {
+            action: 'SHOW_TOAST',
+            message: 'Unable to open preview. Please try again.',
+            toastType: 'error',
+          },
+          { frameId: 0 },
+        );
+      } catch (err) {
+        console.warn('[AI Exporter Background] Preview notice unavailable:', err);
+      }
+    }
+  }
+
   async function handleCommand(
     command,
     previewPath = 'preview.html',
@@ -709,38 +1055,16 @@ export default defineBackground(() => {
       }
     } else if (command === 'open_preview') {
       try {
-        let parserMode = 'auto';
-        let articleEngine = 'auto';
-        try {
-          const syncSettings = await chrome.storage.sync.get(['parserMode', 'articleEngine']);
-          if (syncSettings?.parserMode) parserMode = syncSettings.parserMode;
-          if (syncSettings?.articleEngine) articleEngine = syncSettings.articleEngine;
-        } catch {
-          // Use defaults
-        }
-
-        const response = await chrome.tabs.sendMessage(tab.id, {
+        const settings = await getPreviewSettings();
+        const preview = await requestPreview(tab, {
           action: 'COPY_CHAT',
           // The preview applies the attachments option itself, so it needs them all.
           includeAttachments: true,
           format: format === 'pdf' ? 'html' : 'markdown',
-          parserMode,
-          articleEngine,
+          parserMode: settings?.parserMode || 'auto',
+          articleEngine: settings?.articleEngine || 'auto',
         });
-        if (response && response.success) {
-          await chrome.storage.local.set({
-            previewConversation: response.conversation || null,
-            previewContent: response.content,
-            previewTitle: tab.title || 'AI Conversation',
-            previewFormat: format,
-            previewFilename: null,
-            autoPrint: format === 'pdf',
-            autoDownloadPng: format === 'png',
-          });
-          await chrome.tabs.create({
-            url: chrome.runtime.getURL(previewPath),
-          });
-        }
+        await openCommandPreview(tab, previewPath, format, preview);
       } catch (err) {
         console.warn('[AI Exporter Background] Shortcut open_preview failed:', err);
       }

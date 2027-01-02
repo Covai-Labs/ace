@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseHTML } from 'linkedom';
+import { Node, parseHTML as parseDocument } from 'linkedom';
+
+// Supply the browser globals KaTeX expects for these HTML5 fixtures.
+function parseHTML(html) {
+  const dom = parseDocument(html);
+  globalThis.Node ??= Node;
+  if (dom.document.doctype && !dom.document.compatMode) {
+    Object.defineProperty(dom.document, 'compatMode', { value: 'CSS1Compat' });
+  }
+  return dom;
+}
 
 async function importFormatter() {
   return import('../content/formatters/image.js');

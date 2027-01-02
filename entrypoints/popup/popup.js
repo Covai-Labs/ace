@@ -1,3 +1,4 @@
+import { openPreviewRequest } from '../../content/utils/preview-request.js';
 import { initI18n, applyI18n, t } from '../../content/utils/i18n.js';
 import {
   normalizeMessageNumbering,
@@ -59,6 +60,14 @@ function closePopupIfNotEmbedded() {
 async function openTabAndClose(url) {
   await chrome.tabs.create({ url, active: true });
   closePopupIfNotEmbedded();
+}
+
+function getSourceTabOrigin(targetTab) {
+  try {
+    return /^https?:\/\//i.test(targetTab?.url || '') ? new URL(targetTab.url).origin : null;
+  } catch {
+    return null;
+  }
 }
 
 function applyTheme(theme) {
@@ -265,7 +274,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   let sessionPort = null;
-  function establishSession(targetTabId) {
+  function closeSession() {
     if (sessionPort) {
       try {
         sessionPort.disconnect();
@@ -274,12 +283,21 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       sessionPort = null;
     }
-    if (typeof chrome !== 'undefined' && chrome.tabs?.connect && targetTabId) {
-      try {
-        sessionPort = chrome.tabs.connect(targetTabId, { name: 'popup-tab-session' });
-      } catch {
-        // Ignore
-      }
+  }
+
+  function establishSession(targetTabId) {
+    if (!globalThis.chrome?.tabs?.connect || !targetTabId) return;
+    try {
+      const port = globalThis.chrome.tabs.connect(targetTabId, { name: 'popup-tab-session' });
+      port.onDisconnect.addListener(() => {
+        // A tab can navigate between discovery and connection.
+        const error = globalThis.chrome.runtime?.lastError ?? port.error;
+        if (error) logger.debug('Popup session disconnected:', error.message);
+        if (sessionPort === port) sessionPort = null;
+      });
+      sessionPort = port;
+    } catch (error) {
+      logger.debug('Popup session unavailable:', error);
     }
   }
 
@@ -593,6 +611,67 @@ document.addEventListener('DOMContentLoaded', async () => {
     return await chrome.tabs.sendMessage(tab.id, actionPayload);
   }
 
+  async function requestTopFramePreview(targetTab, actionPayload) {
+    let response;
+    let sourceTab = null;
+    try {
+      const before = await globalThis.chrome.tabs.get(targetTab.id);
+      response = await globalThis.chrome.tabs.sendMessage(targetTab.id, actionPayload, { frameId: 0 });
+      if (response?.success) {
+        const after = await globalThis.chrome.tabs.get(targetTab.id).catch(() => null);
+        if (before.url === targetTab.url && after?.url === before.url) {
+          sourceTab = before;
+        }
+      }
+    } catch (err) {
+      logger.debug('Top-frame preview unavailable:', err);
+    }
+    return { response, sourceTab };
+  }
+
+  async function requestPreview(actionPayload) {
+    const targetTab = tab;
+    const targetFrameId = activeTargetFrameId;
+    let sourceTab = null;
+    let response;
+
+    // Only a response from the top frame may authorize print in the top-level page.
+    if (Number.isInteger(targetFrameId) && targetFrameId > 0) {
+      // A broadcast could substitute another frame's conversation.
+      try {
+        response = await globalThis.chrome.tabs.sendMessage(
+          targetTab.id,
+          { ...actionPayload, directed: true },
+          { frameId: targetFrameId },
+        );
+      } catch (err) {
+        logger.debug('Selected preview frame unavailable:', err);
+      }
+    } else {
+      ({ response, sourceTab } = await requestTopFramePreview(targetTab, actionPayload));
+      if (!response || response.error === 'No parser available') {
+        sourceTab = null;
+        try {
+          response = await globalThis.chrome.tabs.sendMessage(targetTab.id, actionPayload);
+        } catch (err) {
+          logger.debug('Fallback preview unavailable:', err);
+          response = undefined;
+        }
+      }
+    }
+
+    const origin = getSourceTabOrigin(sourceTab);
+    return {
+      response,
+      source: {
+        previewSourceTabId: origin && Number.isInteger(sourceTab?.id) ? sourceTab.id : null,
+        previewSourceTabOrigin: origin,
+        previewSourceTabVerified: Boolean(origin && Number.isInteger(sourceTab?.id)),
+      },
+      targetTab,
+    };
+  }
+
   function scoreFrameReport(report) {
     if (!report || !report.available) return -1;
     let score = 0;
@@ -665,8 +744,10 @@ document.addEventListener('DOMContentLoaded', async () => {
   async function checkAvailability(options = {}) {
     const currentSeq = ++availabilityCheckSeq;
     const isForce = Boolean(options.force);
-    tab = await getActiveTab();
+    closeSession();
+    const currentTab = await getActiveTab();
     if (currentSeq !== availabilityCheckSeq) return;
+    tab = currentTab;
     logger.debug('checkAvailability() starting for tab:', tab?.id, tab?.url, { isForce });
     if (!tab || !tab.id) {
       logger.warn('Tab or Tab ID invalid');
@@ -674,8 +755,6 @@ document.addEventListener('DOMContentLoaded', async () => {
       showError();
       return;
     }
-
-    establishSession(tab.id);
 
     chatInfoEl.classList.add('hidden');
     actionsEl.classList.add('hidden');
@@ -713,6 +792,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             parserMode: storedSettings.parserMode || 'auto',
             articleEngine: options.articleEngine || storedSettings.articleEngine || 'auto',
           });
+          if (currentSeq !== availabilityCheckSeq) return;
           if (response && response.available) {
             activeTargetFrameId =
               typeof response.frameId === 'number'
@@ -727,6 +807,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         logger.debug('Response received:', response);
         if (response && response.available) {
+          establishSession(tab.id);
           logger.info(
             `Successfully connected to platform: ${response.platform} with ${response.count} messages (frameId: ${activeTargetFrameId})`,
           );
@@ -784,6 +865,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           return;
         }
       } catch (e) {
+        if (currentSeq !== availabilityCheckSeq) return;
         const isNotReady = e.message && e.message.includes('Receiving end does not exist');
         logger.debug(`Attempt ${attempt + 1} communication status:`, e.message);
         if (
@@ -897,7 +979,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     try {
       if (format === 'pdf' || format === 'png') {
         const formatToRequest = format === 'pdf' ? 'html' : 'markdown';
-        const response = await sendTabMessage({
+        const { response, source, targetTab } = await requestPreview({
           action: 'COPY_CHAT',
           // The preview applies the attachments option itself, so it needs them all.
           includeAttachments: true,
@@ -908,27 +990,31 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
 
         if (response && response.success) {
-          await chrome.storage.local.set({
+          const previewData = {
             previewConversation: response.conversation || null,
             previewContent: response.content,
-            previewTitle: response.conversation?.title || tab.title || 'Untitled Chat',
+            previewTitle: response.conversation?.title || targetTab.title || 'Untitled Chat',
             previewFilename: customFilename || null,
             previewFormat: format,
+            ...source,
             autoPrint: format === 'pdf',
             autoDownloadPng: format === 'png',
             highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,
             splitLongPng: pngSplitCheckbox ? pngSplitCheckbox.checked : false,
             includeImages: includeImagesCheckbox ? includeImagesCheckbox.checked : true,
-          });
+          };
 
           const formatCode = format === 'markdown' ? 'md' : format;
           setStatus('ready', t('statusExportSuccess') || 'Export Successful!');
-          await chrome.tabs.create({
-            url:
-              chrome.runtime.getURL('preview.html') +
-              `?export_format=${encodeURIComponent(formatCode)}`,
-            active: true,
-          });
+          await openPreviewRequest(
+            {
+              url:
+                chrome.runtime.getURL('preview.html') +
+                `?export_format=${encodeURIComponent(formatCode)}`,
+              active: true,
+            },
+            previewData,
+          );
           closePopupIfNotEmbedded();
         } else {
           setStatus(
@@ -1055,7 +1141,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     try {
       const formatToRequest = format === 'pdf' ? 'html' : format === 'png' ? 'markdown' : format;
-      const response = await sendTabMessage({
+      const { response, source, targetTab } = await requestPreview({
         action: 'COPY_CHAT',
         // The preview applies the attachments option itself, so it needs them all.
         includeAttachments: true,
@@ -1067,28 +1153,32 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       if (response && response.success) {
         const customFilename = filenameInput ? filenameInput.value.trim() : '';
-        await chrome.storage.local.set({
+        const previewData = {
           previewConversation: response.conversation || null,
           previewContent: response.content,
-          previewTitle: response.conversation?.title || tab.title || 'Untitled Chat',
+          previewTitle: response.conversation?.title || targetTab.title || 'Untitled Chat',
           previewFilename: customFilename || null,
           previewFormat: format,
+          ...source,
           autoPrint: false,
           autoDownloadPng: false,
           highQualityPng: pngQualityCheckbox ? pngQualityCheckbox.checked : true,
           splitLongPng: pngSplitCheckbox ? pngSplitCheckbox.checked : false,
           includeImages: includeImagesCheckbox ? includeImagesCheckbox.checked : true,
-        });
+        };
 
         const activeFormat = formatSelect ? formatSelect.value : 'markdown';
         const formatCode = activeFormat === 'markdown' ? 'md' : activeFormat;
         setStatus('ready', t('statusOpenedInTab') || 'Opened in New Tab!');
-        await chrome.tabs.create({
-          url:
-            chrome.runtime.getURL('preview.html') +
-            `?export_format=${encodeURIComponent(formatCode)}`,
-          active: true,
-        });
+        await openPreviewRequest(
+          {
+            url:
+              chrome.runtime.getURL('preview.html') +
+              `?export_format=${encodeURIComponent(formatCode)}`,
+            active: true,
+          },
+          previewData,
+        );
         closePopupIfNotEmbedded();
       } else {
         setStatus('error', 'Preview Failed: ' + (response?.error || 'Unknown'));

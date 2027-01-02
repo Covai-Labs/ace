@@ -399,6 +399,90 @@ export default defineContentScript({
       }
     }
 
+    async function scanFrame(request) {
+      detectParser();
+      setupDomObserver();
+      if (!activeParser) return null;
+      const parserMode = request.parserMode || 'auto';
+      const articleEngine = request.articleEngine || 'auto';
+      if (!request.force && isCacheValid(parserMode, articleEngine)) return parseCache.report;
+
+      const conversation = enrichConversation(
+        await runWithScanGuard(() =>
+          activeParser.parse({ full: false, parserMode, articleEngine }),
+        ),
+      );
+      const count = conversation?.messages?.length || 0;
+      if (!isTopFrame && count === 0) return null;
+      const platform =
+        typeof activeParser.getPlatformName === 'function'
+          ? activeParser.getPlatformName()
+          : activeParser.name || activeParser.constructor.name.replace('Parser', '');
+      const report = {
+        available: true,
+        platform,
+        isDedicatedAi:
+          activeParser.name !== 'WebArticle' && activeParser.constructor?.name !== 'ArticleParser',
+        count,
+        title: conversation?.title || '',
+        isTopFrame,
+      };
+      parseCache = {
+        url: window.location.href,
+        timestamp: Date.now(),
+        parserMode,
+        articleEngine,
+        report,
+        conversation,
+        dirty: false,
+      };
+      return report;
+    }
+
+    const activeFrameScans = new Set();
+
+    async function reportFrame(request) {
+      const { queryId, trackPending } = request;
+      if (!trackPending) return sendFrameReport(request);
+      activeFrameScans.add(queryId);
+      // Bound bookkeeping even if the parser never settles. Outlast the 70s caller.
+      const expiry = setTimeout(() => activeFrameScans.delete(queryId), 75_000);
+      try {
+        await globalThis.chrome.runtime
+          .sendMessage({ action: 'FRAME_SCAN_START', queryId })
+          .catch((err) => {
+            logger.warn('Frame registration failed:', err);
+          });
+        await sendFrameReport(request);
+      } finally {
+        clearTimeout(expiry);
+        activeFrameScans.delete(queryId);
+      }
+    }
+
+    async function sendFrameReport(request) {
+      const { queryId, trackPending } = request;
+      let report;
+      try {
+        report = await scanFrame(request);
+      } catch (err) {
+        logger.error('Discover frames parse error:', err);
+      }
+      if (!report && !isTopFrame && !trackPending) return;
+      await globalThis.chrome.runtime.sendMessage({
+        action: 'FRAME_REPORT',
+        queryId,
+        data: report || {
+          available: false,
+          platform: '',
+          isDedicatedAi: false,
+          count: 0,
+          title: '',
+          isTopFrame,
+        },
+      });
+    }
+
     if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
       chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         const currentFrameIsTop = typeof window === 'undefined' || window.self === window.top;
@@ -435,100 +519,13 @@ export default defineContentScript({
           return true;
         }
 
+        if (request.action === 'FRAME_SCAN_STATUS') {
+          sendResponse({ active: activeFrameScans.has(request.queryId) });
+          return false;
+        }
+
         if (request.action === 'DISCOVER_FRAMES') {
-          detectParser();
-          setupDomObserver();
-          const queryId = request.queryId;
-          const isForce = Boolean(request.force);
-          const parserMode = request.parserMode || 'auto';
-          const articleEngine = request.articleEngine || 'auto';
-
-          if (activeParser) {
-            void (async () => {
-              try {
-                if (!isForce && isCacheValid(parserMode, articleEngine)) {
-                  logger.debug('DISCOVER_FRAMES returning cached report');
-                  chrome.runtime.sendMessage({
-                    action: 'FRAME_REPORT',
-                    queryId,
-                    data: parseCache.report,
-                  });
-                  return;
-                }
-
-                const conversation = enrichConversation(
-                  await runWithScanGuard(() =>
-                    activeParser.parse({ full: false, parserMode, articleEngine }),
-                  ),
-                );
-                const count = conversation?.messages?.length || 0;
-                if (!currentFrameIsTop && count === 0) {
-                  return;
-                }
-                const isDedicatedAi =
-                  activeParser.name !== 'WebArticle' &&
-                  activeParser.constructor?.name !== 'ArticleParser';
-                const platformName =
-                  typeof activeParser.getPlatformName === 'function'
-                    ? activeParser.getPlatformName()
-                    : activeParser.name || activeParser.constructor.name.replace('Parser', '');
-
-                const reportData = {
-                  available: true,
-                  platform: platformName,
-                  isDedicatedAi,
-                  count,
-                  title: conversation?.title || '',
-                  isTopFrame: currentFrameIsTop,
-                };
-
-                parseCache = {
-                  url: window.location.href,
-                  timestamp: Date.now(),
-                  parserMode,
-                  articleEngine,
-                  report: reportData,
-                  conversation,
-                  dirty: false,
-                };
-
-                chrome.runtime.sendMessage({
-                  action: 'FRAME_REPORT',
-                  queryId,
-                  data: reportData,
-                });
-              } catch (e) {
-                logger.error('Discover frames parse error:', e);
-                if (currentFrameIsTop) {
-                  chrome.runtime.sendMessage({
-                    action: 'FRAME_REPORT',
-                    queryId,
-                    data: {
-                      available: false,
-                      platform: '',
-                      isDedicatedAi: false,
-                      count: 0,
-                      title: '',
-                      isTopFrame: true,
-                    },
-                  });
-                }
-              }
-            })();
-          } else if (currentFrameIsTop) {
-            chrome.runtime.sendMessage({
-              action: 'FRAME_REPORT',
-              queryId,
-              data: {
-                available: false,
-                platform: '',
-                isDedicatedAi: false,
-                count: 0,
-                title: '',
-                isTopFrame: true,
-              },
-            });
-          }
+          void reportFrame(request).catch((err) => logger.warn('Frame report unavailable:', err));
           sendResponse({ acknowledged: true });
           return true;
         }
@@ -771,11 +768,14 @@ export default defineContentScript({
         }
 
         if (request.action === 'COPY_CHAT') {
+          // Only subframe requests carry this flag. The top frame has its own explicit route.
+          if (request.directed === true && currentFrameIsTop) return false;
+          const shouldReply = currentFrameIsTop || request.directed === true;
           if (!activeParser) {
             detectParser();
           }
           if (!activeParser) {
-            if (currentFrameIsTop) {
+            if (shouldReply) {
               sendResponse({ success: false, error: 'No parser available' });
             }
             return true;
@@ -783,7 +783,7 @@ export default defineContentScript({
 
           const formatter = formatters[request.format];
           if (!formatter) {
-            sendResponse({ success: false, error: 'Invalid format' });
+            if (shouldReply) sendResponse({ success: false, error: 'Invalid format' });
             return true;
           }
 
@@ -799,15 +799,10 @@ export default defineContentScript({
                   }),
                 ),
               );
-              if (
-                !currentFrameIsTop &&
-                (!conversation || !conversation.messages || conversation.messages.length === 0)
-              ) {
-                logger.debug('Subframe has 0 messages, ignoring subframe copy');
-                return;
-              }
-              if (!conversation || !conversation.messages || conversation.messages.length === 0) {
-                sendResponse({ success: false, error: 'No messages found in conversation' });
+              if (!conversation?.messages?.length) {
+                if (shouldReply) {
+                  sendResponse({ success: false, error: 'No messages found in conversation' });
+                }
                 return;
               }
               if (request.includeImages === false) {
@@ -863,8 +858,8 @@ export default defineContentScript({
               });
             } catch (e) {
               logger.error('Copy chat failed:', e);
-              if (currentFrameIsTop) {
-                sendResponse({ success: false, error: e.message });
+              if (shouldReply) {
+                sendResponse({ success: false, error: e?.message || String(e) });
               }
             }
           })();

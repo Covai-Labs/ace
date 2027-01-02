@@ -1,3 +1,4 @@
+import { readPreviewRequest } from '../../content/utils/preview-request.js';
 import { NOTE_APP_TARGETS } from '../../content/utils/uri-transfer.js';
 import { MarkdownFormatter } from '../../content/formatters/markdown.js';
 import { TextFormatter } from '../../content/formatters/text.js';
@@ -19,7 +20,9 @@ import {
 import { stripImages } from '../../content/utils/strip-images.js';
 import { stripThinking } from '../../content/utils/strip-thinking.js';
 import { applyAttachmentOption } from '../../content/utils/strip-attachments.js';
+import createDOMPurify from 'dompurify';
 import { sanitizeHtml } from '../../content/utils/sanitizer.js';
+import { katexCss, prismCss } from '../../content/lib/assets.js';
 import { initI18n, applyI18n, t } from '../../content/utils/i18n.js';
 import {
   formatFilename,
@@ -88,6 +91,317 @@ function injectPreviewStyles(doc) {
     linkPrism.href = chrome.runtime.getURL('content/lib/prismjs/prism-tomorrow.min.css');
     doc.head.appendChild(linkPrism);
   }
+}
+
+function hasUnsafeSourceResources(root) {
+  for (const element of root.querySelectorAll(
+    '[src], [poster], [background], svg image, svg use',
+  )) {
+    const url =
+      element.getAttribute('src') ||
+      element.getAttribute('poster') ||
+      element.getAttribute('background') ||
+      element.getAttribute('href') ||
+      element.getAttribute('xlink:href') ||
+      '';
+    if (url && !/^(?:data:image\/|#)/i.test(url.trim())) return true;
+  }
+
+  return false;
+}
+
+function getPrintApi() {
+  return globalThis.browser ?? globalThis.chrome ?? null;
+}
+
+function copySourcePrintStyles(doc, head) {
+  for (const source of doc.head.querySelectorAll('style')) {
+    const style = doc.createElement('style');
+    style.textContent = source.textContent;
+    if (source.media) style.media = source.media;
+    head.appendChild(style);
+  }
+}
+
+function prepareSourcePrintStyles(doc, root, head) {
+  const runtime = getPrintApi()?.runtime;
+  if (typeof runtime?.getURL !== 'function') return false;
+  // Reuse the bundled CSS, without relative font paths or external stylesheet loads.
+  const katexUrl = runtime.getURL('content/lib/katex/katex.min.css');
+  const prismUrl = runtime.getURL('content/lib/prismjs/prism-tomorrow.min.css');
+  for (const link of doc.querySelectorAll('link[rel~="stylesheet" i]')) {
+    const href = link.getAttribute('href');
+    if (href !== katexUrl && href !== prismUrl) return false;
+  }
+
+  copySourcePrintStyles(doc, head);
+  for (const style of root.querySelectorAll('style')) {
+    if (/<\/style/i.test(style.textContent)) return false;
+    if (katexCss) style.textContent = style.textContent.replace(katexCss, '');
+    if (prismCss) style.textContent = style.textContent.replace(prismCss, '');
+  }
+  // querySelectorAll only visits descendants. Check the root's inline style too.
+  for (const element of [root, ...root.querySelectorAll('style, [style]')]) {
+    const css = element.matches('style') ? element.textContent : element.getAttribute('style');
+    // Keep the existing preview for CSS that could request additional resources.
+    if (/@import\b|url\s*\(|image-set\s*\(/i.test(css)) return false;
+  }
+
+  const vendorStyle = doc.createElement('style');
+  vendorStyle.textContent =
+    katexCss.replace(
+      /url\(fonts\/([^)]*)\)/g,
+      (_, font) => 'url("' + runtime.getURL('content/lib/katex/fonts/' + font) + '")',
+    ) +
+    '\n' +
+    prismCss;
+  head.appendChild(vendorStyle);
+
+  return true;
+}
+
+function addSourcePrintPolicy(doc, head) {
+  const charset = doc.createElement('meta');
+  charset.setAttribute('charset', 'utf-8');
+  const referrer = doc.createElement('meta');
+  referrer.name = 'referrer';
+  referrer.content = 'no-referrer';
+  const policy = doc.createElement('meta');
+  policy.httpEquiv = 'Content-Security-Policy';
+  policy.content =
+    "default-src 'none'; style-src 'unsafe-inline'; img-src data:; " +
+    "font-src data: chrome-extension: moz-extension:; base-uri 'none'; form-action 'none'";
+  head.prepend(charset, policy, referrer);
+}
+
+function addSourcePrintProbe(doc, root, head) {
+  // Test both style elements and inline attributes against the inherited source CSP.
+  const probeStyle = doc.createElement('style');
+  probeStyle.textContent = '#ace-print-style-probe { width: 37px; }';
+  head.appendChild(probeStyle);
+  const probe = doc.createElement('div');
+  probe.id = 'ace-print-style-probe';
+  probe.setAttribute('style', 'height: 19px;');
+  root.querySelector('body').appendChild(probe);
+}
+
+// The source page must never load conversation-provided resources with its own credentials.
+function createSourcePrintDocument(doc) {
+  if (!doc.head || !doc.body || !doc.defaultView) return null;
+  if (doc.querySelector('iframe, object, embed, audio, video, source, track, [srcset]'))
+    return null;
+  if (hasUnsafeSourceResources(doc)) return null;
+
+  // Sanitize only a detached copy. Build the surrounding document from known fields.
+  const purify = createDOMPurify(doc.defaultView);
+  if (!purify.isSupported) return null;
+  const body = doc.body.cloneNode(true);
+  purify.sanitize(body, { IN_PLACE: true });
+  body.querySelectorAll('img').forEach((image) => image.setAttribute('loading', 'eager'));
+
+  const root = doc.createElement('html');
+  const head = doc.createElement('head');
+  const title = doc.createElement('title');
+  title.textContent = doc.title;
+  head.appendChild(title);
+  for (const name of ['lang', 'dir', 'class', 'data-theme', 'style']) {
+    const value = doc.documentElement.getAttribute(name);
+    if (value?.trim()) root.setAttribute(name, value);
+  }
+  root.append(head, body);
+
+  if (!prepareSourcePrintStyles(doc, root, head)) return null;
+  addSourcePrintPolicy(doc, head);
+  addSourcePrintProbe(doc, root, head);
+  // Unicode mode matches lone surrogates without splitting valid pairs.
+  return { srcdoc: root.outerHTML.replace(/[\uD800-\uDFFF]/gu, '\uFFFD') };
+}
+
+// This function runs in the source tab, so it must not depend on extension-page closures.
+async function printInSourceTab({ srcdoc }, title, expectedOrigin) {
+  const frameId = 'ace-isolated-print-frame';
+  const matchesOrigin = () => window.location.origin === expectedOrigin;
+
+  if (!matchesOrigin()) return 'fallback';
+  const deadline = Date.now() + 60000;
+  while (document.getElementById(frameId)) {
+    if (Date.now() >= deadline) return 'busy';
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    if (!matchesOrigin()) return 'fallback';
+  }
+
+  const frame = document.createElement('iframe');
+  frame.id = frameId;
+  frame.setAttribute('sandbox', 'allow-same-origin allow-modals');
+  frame.referrerPolicy = 'no-referrer';
+  frame.style.cssText =
+    'position:fixed;left:-9999px;top:0;width:800px;height:600px;border:0;opacity:0;pointer-events:none;';
+
+  let previousTitle = null;
+  let temporaryTitle;
+  let cleaned = false;
+  let loadTimer;
+  let recoveryTimer;
+  let printWindow;
+  let printStarted = false;
+  let printReturned = false;
+
+  function markPrintStart() {
+    printStarted = true;
+  }
+
+  function printMediaActive() {
+    return printWindow.matchMedia('print').matches || window.matchMedia('print').matches;
+  }
+
+  function cleanup() {
+    if (cleaned) return;
+    cleaned = true;
+    clearTimeout(loadTimer);
+    clearTimeout(recoveryTimer);
+    printWindow?.removeEventListener('beforeprint', markPrintStart);
+    printWindow?.removeEventListener('afterprint', cleanup);
+    window.removeEventListener('afterprint', cleanup);
+    window.removeEventListener('pagehide', cleanup);
+    window.removeEventListener('focus', scheduleRecovery);
+    document.removeEventListener('visibilitychange', scheduleRecovery);
+    document.removeEventListener('pointerdown', onInteraction, true);
+    document.removeEventListener('keydown', onInteraction, true);
+    frame.removeEventListener('ace-reset-source-print', resetPrint);
+    // Only restore our temporary value. Preserve a new title from the site.
+    if (previousTitle !== null && document.title === temporaryTitle) document.title = previousTitle;
+    frame.remove();
+  }
+
+  function resetPrint() {
+    if (printReturned && !printMediaActive()) cleanup();
+  }
+
+  function recoverIfActivePage() {
+    if (document.visibilityState === 'visible' && document.hasFocus()) resetPrint();
+  }
+
+  // A native dialog can outlive print(). Wait for the source page to regain focus
+  // or receive real input instead of destroying its frame on a fixed deadline.
+  function scheduleRecovery(event) {
+    if (!event.isTrusted || !printStarted) return;
+    clearTimeout(recoveryTimer);
+    recoveryTimer = setTimeout(recoverIfActivePage, 750);
+  }
+
+  function onInteraction(event) {
+    if (event.isTrusted && printStarted) recoverIfActivePage();
+  }
+
+  function observePrint() {
+    printWindow.addEventListener('beforeprint', markPrintStart, { once: true });
+    printWindow.addEventListener('afterprint', cleanup, { once: true });
+    window.addEventListener('afterprint', cleanup, { once: true });
+    window.addEventListener('pagehide', cleanup, { once: true });
+    window.addEventListener('focus', scheduleRecovery);
+    document.addEventListener('visibilitychange', scheduleRecovery);
+    document.addEventListener('pointerdown', onInteraction, true);
+    document.addEventListener('keydown', onInteraction, true);
+    frame.addEventListener('ace-reset-source-print', resetPrint);
+  }
+
+  async function loadFrame() {
+    const loaded = new Promise((resolve) => {
+      frame.addEventListener('load', () => resolve(true), { once: true });
+      loadTimer = setTimeout(() => resolve(false), 10000);
+    });
+    frame.srcdoc = '<!DOCTYPE html>\n' + srcdoc;
+    document.body.appendChild(frame);
+    if (!(await loaded)) return false;
+    clearTimeout(loadTimer);
+    return true;
+  }
+
+  function hasPrintStyles(printDoc) {
+    const probe = printDoc?.getElementById('ace-print-style-probe');
+    if (!probe || !printWindow) return false;
+    const probeStyle = printWindow.getComputedStyle(probe);
+    if (
+      probeStyle.width !== '37px' ||
+      probeStyle.height !== '19px' ||
+      Array.from(printDoc.querySelectorAll('style')).some((style) => !style.sheet)
+    ) {
+      return false;
+    }
+    probe.remove();
+    return true;
+  }
+
+  async function waitForPrintFonts(printDoc) {
+    if (!printDoc.fonts) return true;
+    const fontsReady = await Promise.race([
+      printDoc.fonts.ready.then(() => true),
+      new Promise((resolve) => {
+        loadTimer = setTimeout(() => resolve(false), 10000);
+      }),
+    ]);
+    clearTimeout(loadTimer);
+    return fontsReady && !Array.from(printDoc.fonts).some((font) => font.status === 'error');
+  }
+
+  async function preparePrintDocument() {
+    printWindow = frame.contentWindow;
+    const printDoc = frame.contentDocument;
+    if (!hasPrintStyles(printDoc)) return false;
+    if (!(await waitForPrintFonts(printDoc))) return false;
+    if (Array.from(printDoc.images).some((image) => !image.complete || !image.naturalWidth)) {
+      return false;
+    }
+    return matchesOrigin() && frame.isConnected;
+  }
+
+  async function triggerNativePrint() {
+    previousTitle = document.title;
+    document.title = title;
+    // Reading it back accounts for whitespace normalization in the title setter.
+    temporaryTitle = document.title;
+    observePrint();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    if (cleaned || !frame.isConnected || !matchesOrigin()) {
+      cleanup();
+      return 'fallback';
+    }
+    printWindow.focus();
+    printWindow.print();
+    printReturned = true;
+    // A sandbox may silently refuse print() without either print event.
+    if (!cleaned && !printStarted && !printMediaActive()) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+    if (cleaned || printStarted) return 'printed';
+    if (printMediaActive()) {
+      markPrintStart();
+      return 'printed';
+    }
+    cleanup();
+    return 'fallback';
+  }
+
+  try {
+    if (!(await loadFrame())) return 'fallback';
+    if (!(await preparePrintDocument())) return 'fallback';
+    return await triggerNativePrint();
+  } catch (err) {
+    console.warn('[ACE] Isolated print unavailable:', err);
+    cleanup();
+    return 'fallback';
+  } finally {
+    if (previousTitle === null || cleaned) cleanup();
+  }
+}
+
+// Runs in the source tab only after the user confirms that native print has closed.
+function resetSourcePrint(expectedOrigin) {
+  if (window.location.origin !== expectedOrigin) return false;
+  const frame = document.getElementById('ace-isolated-print-frame');
+  if (!frame) return true;
+  frame.dispatchEvent(new Event('ace-reset-source-print'));
+  return !frame.isConnected;
 }
 
 function applyTheme(theme, targetDoc = document) {
@@ -362,6 +676,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   let title = 'Untitled Chat';
   let initialFormat;
   let previewFilename = null;
+  let previewSourceTabId = null;
+  let previewSourceTabOrigin = null;
   let effectiveFilename = null;
 
   let htmlContent = '';
@@ -863,10 +1179,103 @@ document.addEventListener('DOMContentLoaded', async () => {
       recalculateContent();
     });
   }
-  const printIframe = () => {
-    if (!previewRendered) return;
-    const cleanTitle = getCleanPdfTitle();
+  const isMatchingSourceTab = (srcTab) => {
+    if (!srcTab?.url || !/^https?:\/\//i.test(srcTab.url) || srcTab.discarded) return false;
+    return new URL(srcTab.url).origin === previewSourceTabOrigin;
+  };
 
+  const activatePrintTab = async (api, tab) => {
+    await api.tabs.update(tab.id, { active: true });
+    if (Number.isInteger(tab.windowId) && api.windows?.update) {
+      await api.windows.update(tab.windowId, { focused: true }).catch((err) => {
+        console.warn('[Preview] Could not focus the window:', err);
+      });
+    }
+  };
+
+  const restorePreviewFocus = async (api, previewTab) => {
+    if (!Number.isInteger(previewTab?.id)) return;
+    try {
+      await activatePrintTab(api, previewTab);
+    } catch (err) {
+      console.warn('[Preview] Could not restore preview focus:', err);
+    }
+  };
+
+  const hasSourcePrintApi = (api) =>
+    Boolean(
+      api?.tabs?.get && api.tabs.getCurrent && api.tabs.update && api.scripting?.executeScript,
+    );
+
+  /** @returns {'printed' | 'busy' | 'fallback' | 'unknown'} */
+  const getSourcePrintResult = (result) => {
+    switch (result) {
+      case 'printed':
+      case 'busy':
+      case 'fallback':
+        return result;
+      default:
+        return 'unknown';
+    }
+  };
+
+  /** @returns {Promise<'printed' | 'busy' | 'fallback' | 'unknown'>} */
+  const tryPrintViaSourceTab = async (doc, cleanTitle) => {
+    const api = getPrintApi();
+    if (!hasSourcePrintApi(api)) return 'fallback';
+    if (!doc?.documentElement || !Number.isInteger(previewSourceTabId) || !previewSourceTabOrigin) {
+      return 'fallback';
+    }
+    let previewTab;
+    let dispatched = false;
+    let result = 'fallback';
+    try {
+      const srcTab = await api.tabs.get(previewSourceTabId);
+      if (!isMatchingSourceTab(srcTab)) return 'fallback';
+      const printDocument = createSourcePrintDocument(doc);
+      if (!printDocument) return 'fallback';
+      previewTab = await api.tabs.getCurrent();
+      if (!Number.isInteger(previewTab?.id)) return 'fallback';
+
+      // Native print must run after the source tab gains focus.
+      await activatePrintTab(api, srcTab);
+      dispatched = true;
+      const [injectionResult] = await api.scripting.executeScript({
+        target: { tabId: srcTab.id, frameIds: [0] },
+        func: printInSourceTab,
+        args: [printDocument, cleanTitle, previewSourceTabOrigin],
+      });
+      result = getSourcePrintResult(injectionResult?.result);
+      return result;
+    } catch (err) {
+      console.warn('[Preview] Source-tab print unavailable:', err);
+      // A rejected response does not prove that native print never started.
+      result = dispatched ? 'unknown' : 'fallback';
+      return result;
+    } finally {
+      if (result !== 'printed') await restorePreviewFocus(api, previewTab);
+    }
+  };
+
+  const recoverSourcePrint = async () => {
+    const api = getPrintApi();
+    if (!hasSourcePrintApi(api)) return false;
+    try {
+      const srcTab = await api.tabs.get(previewSourceTabId);
+      if (!isMatchingSourceTab(srcTab)) return false;
+      const [injectionResult] = await api.scripting.executeScript({
+        target: { tabId: srcTab.id, frameIds: [0] },
+        func: resetSourcePrint,
+        args: [previewSourceTabOrigin],
+      });
+      return injectionResult?.result === true;
+    } catch (err) {
+      console.warn('[Preview] Source-tab print reset unavailable:', err);
+      return false;
+    }
+  };
+
+  const preparePreviewPrint = (cleanTitle) => {
     try {
       const doc =
         previewRendered.contentDocument ||
@@ -892,7 +1301,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch {
       // Ignore iframe style injection errors
     }
+  };
 
+  const printPreviewFallback = (cleanTitle) => {
     const previousDocumentTitle = document.title;
     document.title = cleanTitle;
 
@@ -912,6 +1323,65 @@ document.addEventListener('DOMContentLoaded', async () => {
     setTimeout(() => {
       document.title = previousDocumentTitle || `${cleanTitle} - Chat Export Preview`;
     }, 1000);
+  };
+
+  const offerPrintRecovery = async (cleanTitle) => {
+    const confirmed = window.confirm(
+      'A previous print request may still be active. Close any native print dialog before you continue. Reset the source print and print in this preview instead?',
+    );
+    if (!confirmed) return;
+    if (await recoverSourcePrint()) {
+      printPreviewFallback(cleanTitle);
+      return;
+    }
+    if (
+      window.confirm(
+        'Could not verify the source print state. Close any print dialog and reload the source tab before you continue. Print in this preview anyway?',
+      )
+    ) {
+      printPreviewFallback(cleanTitle);
+    }
+  };
+
+  const runPrint = async () => {
+    if (!previewRendered) return;
+    const cleanTitle = getCleanPdfTitle();
+    preparePreviewPrint(cleanTitle);
+
+    // Execute native print in the matching source web tab origin so the extension popup stays responsive.
+    let doc;
+    try {
+      doc = previewRendered.contentDocument;
+    } catch (err) {
+      console.warn('[Preview] Print document unavailable:', err);
+      printPreviewFallback(cleanTitle);
+      return;
+    }
+    const result = await tryPrintViaSourceTab(doc, cleanTitle);
+    switch (result) {
+      case 'printed':
+        return;
+      case 'busy':
+      case 'unknown':
+        await offerPrintRecovery(cleanTitle);
+        return;
+      case 'fallback':
+        printPreviewFallback(cleanTitle);
+        return;
+    }
+  };
+
+  let printInProgress = false;
+  const printIframe = async () => {
+    if (printInProgress) return;
+    printInProgress = true;
+    try {
+      await runPrint();
+    } catch (err) {
+      console.error('[Preview] Print request failed:', err);
+    } finally {
+      printInProgress = false;
+    }
   };
 
   const updateDownloadButtonLabel = (extension) => {
@@ -1126,7 +1596,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   if (printBtn) {
-    printBtn.addEventListener('click', () => printIframe());
+    printBtn.addEventListener('click', () => {
+      void printIframe();
+    });
   }
 
   previewRendered.addEventListener('load', () => {
@@ -1137,23 +1609,34 @@ document.addEventListener('DOMContentLoaded', async () => {
   previewFilename = null;
 
   try {
-    const data = await chrome.storage.local.get([
-      'previewConversation',
-      'previewContent',
-      'previewTitle',
-      'previewFilename',
-      'previewFormat',
-      'autoPrint',
-      'autoDownloadPng',
-      'highQualityPng',
-      'splitLongPng',
-      'includeImages',
-      'includeThinking',
-    ]);
+    const requestId = new URL(window.location.href).searchParams.get('request');
+    // Legacy previews can display content but cannot authorize a source-tab print.
+    const data =
+      requestId !== null
+        ? await readPreviewRequest(requestId)
+        : await globalThis.chrome.storage.local.get([
+            'previewConversation',
+            'previewContent',
+            'previewTitle',
+            'previewFilename',
+            'previewFormat',
+            'highQualityPng',
+            'splitLongPng',
+            'includeImages',
+            'includeThinking',
+          ]);
 
     conversation = data.previewConversation || null;
     title = data.previewTitle || 'Untitled Chat';
     previewFilename = data.previewFilename || null;
+    previewSourceTabId =
+      data.previewSourceTabVerified === true && Number.isInteger(data.previewSourceTabId)
+        ? data.previewSourceTabId
+        : null;
+    previewSourceTabOrigin =
+      previewSourceTabId !== null && typeof data.previewSourceTabOrigin === 'string'
+        ? data.previewSourceTabOrigin
+        : null;
     initialFormat = data.previewFormat || 'markdown';
     const autoPrint = data.autoPrint || false;
     const autoDownloadPng = data.autoDownloadPng || false;
@@ -1383,7 +1866,9 @@ document.addEventListener('DOMContentLoaded', async () => {
       previewRendered.addEventListener(
         'load',
         () => {
-          setTimeout(printIframe, 400);
+          setTimeout(() => {
+            void printIframe();
+          }, 400);
         },
         { once: true },
       );
@@ -1443,7 +1928,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   downloadBtn.addEventListener('click', async () => {
     if (activeExtension === 'pdf') {
-      printIframe();
+      await printIframe();
       return;
     }
 
