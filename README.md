@@ -96,7 +96,7 @@ Many exporters send your chats to their cloud servers. ACE processes and exports
 | Type                | Destinations & Apps                                                                                                                                                                                                                 | How It Works                                                                                                            |
 | :------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------- |
 | **Files**           | Markdown (`.md`), PDF, Word (`.doc`), HTML, PNG image, JSON ([Schema v1](public/schemas/export-v1.schema.json)), [Open-WebUI JSON](https://docs.openwebui.com/features/chat-conversations/data-controls/import-export/), Plain Text | Instant client-side download with intact LaTeX math (`$$...$$`), syntax highlighting & attachments                      |
-| **PKM Apps**        | [Obsidian](https://obsidian.md), [Logseq](https://logseq.com), [Bear](https://bear.app), [NotePlan](https://noteplan.co), [Drafts](https://getdrafts.com), [Apple Notes](docs/apple-notes.md)                                       | 1-click URI scheme creates a note directly in your vault with pre-populated frontmatter                                 |
+| **PKM Apps**        | [Obsidian](docs/pkm-apps.md#obsidian), [Logseq](docs/pkm-apps.md#logseq), [Bear](docs/pkm-apps.md#bear), [NotePlan](docs/pkm-apps.md#noteplan), [Drafts](docs/pkm-apps.md#drafts), [Apple Notes](docs/apple-notes.md)               | 1-click URI scheme creates a note directly in your vault with pre-populated frontmatter                                 |
 | **Smart Clipboard** | [Notion](https://notion.so), Google Docs, Apple Notes, Word, Email                                                                                                                                                                  | Dual-MIME copy places clean Markdown (`text/plain`) and rich styled HTML (`text/html`) on your clipboard simultaneously |
 
 ### Supported AI Platforms & Continuation
@@ -138,7 +138,7 @@ Gemini   ──►  [ Export + Inject ]  ──►  DeepSeek  (or any supported 
 2. **Format** — The thread is wrapped into a structured handoff prompt that preserves roles (user / assistant), turn order, and any code or math blocks.
 3. **Inject** — The formatted context is placed directly into the input field of your chosen target platform. You resume the conversation immediately — no copy-pasting, no reformatting.
 
-**Also works with PKM apps:** Send the conversation directly into **Obsidian** (via `obsidian://new`), **Logseq**, **Bear**, **NotePlan**, or **Drafts** with frontmatter metadata (`title`, `date`, `model`, `source`) pre-populated, or save to **[Apple Notes](docs/apple-notes.md)** via macOS Shortcuts.
+**Also works with PKM apps:** Send the conversation directly into **[Obsidian](docs/pkm-apps.md#obsidian)** (via `obsidian://new`), **[Logseq](docs/pkm-apps.md#logseq)**, **[Bear](docs/pkm-apps.md#bear)**, **[NotePlan](docs/pkm-apps.md#noteplan)**, or **[Drafts](docs/pkm-apps.md#drafts)** with frontmatter metadata (`title`, `date`, `model`, `source`) pre-populated, or save to **[Apple Notes](docs/apple-notes.md)** via macOS Shortcuts.
 
 ---
 
