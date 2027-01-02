@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.34.0](https://github.com/Covai-Labs/ace/compare/v1.33.0...v1.34.0) (2027-01-02)
+
+
+### Features
+
+* request website access on demand for exports and transfers ([#321](https://github.com/Covai-Labs/ace/issues/321)) ([54cf91e](https://github.com/Covai-Labs/ace/commit/54cf91ecc10092093510fc55e8f57295245d7524))
+* **transfer:** save conversations to Apple Notes ([#327](https://github.com/Covai-Labs/ace/issues/327)) ([d7cbd36](https://github.com/Covai-Labs/ace/commit/d7cbd36505bcf5d64e8019b9e205a1318ee78a24))
+
+
+### Bug Fixes
+
+* **context-menu:** show macOS modifier symbols in shortcut labels ([#323](https://github.com/Covai-Labs/ace/issues/323)) ([a672d72](https://github.com/Covai-Labs/ace/commit/a672d729c5c47cbb6b95543216f6c71197e8b531))
+* **decant-core:** handle wrapped search links and indented code fences ([#333](https://github.com/Covai-Labs/ace/issues/333)) ([c3b564b](https://github.com/Covai-Labs/ace/commit/c3b564b3ee18f6278512c4a4552c9cfc58e36279))
+* **decant-core:** resolve ChatGPT search result links ([#328](https://github.com/Covai-Labs/ace/issues/328)) ([2060b35](https://github.com/Covai-Labs/ace/commit/2060b357bcda35931f1f3b567aed54fa30aa0113))
+* **popup:** open the Apple Notes guide from the setup hint ([#338](https://github.com/Covai-Labs/ace/issues/338)) ([112bf47](https://github.com/Covai-Labs/ace/commit/112bf47183a9769d27c827f52a16d0ccdfeff4c0))
+* **transfer:** send note apps the Markdown export instead of the AI prompt ([#324](https://github.com/Covai-Labs/ace/issues/324)) ([dfc1824](https://github.com/Covai-Labs/ace/commit/dfc182466e24f85c0ad25a9b00a2c2e139747402))
+
 ## [1.33.0](https://github.com/Covai-Labs/ace/compare/v1.32.0...v1.33.0) (2026-12-30)
 
 
