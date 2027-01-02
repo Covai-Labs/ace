@@ -4,7 +4,7 @@ ACE can send any extracted AI conversation directly to your note-taking app usin
 
 Open **Transfer** in ACE, pick your app, and click **Transfer**. Your browser may ask for permission to open the desktop app.
 
-> **Note:** For Obsidian, Logseq, Bear, NotePlan, and Drafts, the conversation title is passed separately so the duplicate top-level `# Title` heading is removed from the body. Characters invalid in filenames or note links are stripped from the title.
+> **Note:** For Obsidian, Logseq, Bear, and NotePlan, the conversation title is passed separately, so the duplicate top-level `# Title` heading is removed from the body. Drafts receives the cleaned title as a `# Title` heading inside `text`. Characters invalid in filenames or note links are stripped from the title.
 
 ---
 
@@ -12,7 +12,7 @@ Open **Transfer** in ACE, pick your app, and click **Transfer**. Your browser ma
 
 - **Website:** [obsidian.md](https://obsidian.md)
 - **URI scheme:** `obsidian://new`
-- **How it works:** Creates a new note using the cleaned conversation title as `name` and the Markdown body as `content` (or `clipboard=true` when clipboard mode is used).
+- **How it works:** Creates a new note using the cleaned conversation title as `name` and the Markdown body as `content`.
 - **Optional vault:** If you configure a vault name in ACE settings, it is passed via the `vault` parameter; otherwise Obsidian opens your active vault.
 - **Web guide:** [ace.covai.org/obsidian-export.html](https://ace.covai.org/obsidian-export.html)
 
