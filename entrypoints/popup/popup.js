@@ -639,7 +639,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (Number.isInteger(targetFrameId) && targetFrameId > 0) {
       // A broadcast could substitute another frame's conversation.
       try {
-        response = await chrome.tabs.sendMessage(
+        response = await globalThis.chrome.tabs.sendMessage(
           targetTab.id,
           { ...actionPayload, directed: true },
           { frameId: targetFrameId },
@@ -652,7 +652,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (!response || response.error === 'No parser available') {
         sourceTab = null;
         try {
-          response = await chrome.tabs.sendMessage(targetTab.id, actionPayload);
+          response = await globalThis.chrome.tabs.sendMessage(targetTab.id, actionPayload);
         } catch (err) {
           logger.debug('Fallback preview unavailable:', err);
           response = undefined;

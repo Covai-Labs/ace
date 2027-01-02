@@ -181,7 +181,83 @@ function discoverBestFrame(tabId, { parserMode, articleEngine }) {
   });
 }
 
+function registerPreviewRequestCleanup() {
+  const api = globalThis.chrome;
+  const storage = api?.storage?.session;
+  const tabs = api?.tabs;
+  if (!storage || !tabs?.onCreated || !tabs.onUpdated || !tabs.onRemoved) return;
+
+  const preview = new URL(api.runtime.getURL('preview.html'));
+  const requestPrefix = 'previewRequest:';
+  const tabPrefix = 'previewRequestTab:';
+  const isRequestId = (id) =>
+    typeof id === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
+  function getRequestId(url) {
+    if (typeof url !== 'string') return null;
+    try {
+      const candidate = new URL(url);
+      if (
+        candidate.protocol !== preview.protocol ||
+        candidate.host !== preview.host ||
+        candidate.pathname !== preview.pathname
+      ) {
+        return null;
+      }
+      const id = candidate.searchParams.get('request');
+      return isRequestId(id) ? id : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function removeTabRequest(tabId) {
+    const index = tabPrefix + tabId;
+    try {
+      const records = await storage.get(index);
+      const id = Object.entries(records).find(([key]) => key === index)?.[1];
+      if (!isRequestId(id)) return;
+      // A duplicated preview may still need the same request for reload.
+      const openTabs = await tabs.query({});
+      const stillOpen = openTabs.some(
+        (tab) =>
+          tab.id !== tabId &&
+          (getRequestId(tab.url) === id || getRequestId(tab.pendingUrl) === id),
+      );
+      await storage.remove(stillOpen ? index : [index, requestPrefix + id]);
+    } catch (error) {
+      console.warn('[AI Exporter Background] Preview tab cleanup unavailable:', error);
+    }
+  }
+
+  async function trackTab(tabId, url) {
+    const id = getRequestId(url);
+    if (!Number.isInteger(tabId) || !id) return;
+    try {
+      await storage.set({ [tabPrefix + tabId]: id });
+      // A tab may close before its asynchronous index write completes.
+      const openTabs = await tabs.query({});
+      if (!openTabs.some((tab) => tab.id === tabId)) await removeTabRequest(tabId);
+    } catch (error) {
+      console.warn('[AI Exporter Background] Preview tab tracking unavailable:', error);
+    }
+  }
+
+  tabs.onCreated.addListener((tab) => {
+    void trackTab(tab.id, tab.pendingUrl || tab.url);
+  });
+  tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+    const url = changeInfo.url || (changeInfo.status === 'complete' ? tab.url : null);
+    if (url) void trackTab(tabId, url);
+  });
+  tabs.onRemoved.addListener((tabId) => {
+    void removeTabRequest(tabId);
+  });
+}
+
 export default defineBackground(() => {
+  registerPreviewRequestCleanup();
   const extVersion =
     typeof chrome !== 'undefined' && chrome.runtime?.getManifest
       ? chrome.runtime.getManifest()?.version || '1.12.1'
